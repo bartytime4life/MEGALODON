@@ -223,6 +223,8 @@ def test_a_new_trail_is_private_random_and_leaks_only_what_it_should(tmp_path):
     assert not any(trail.second in text for text in (kit["link.html"], kit["robots.txt"], kit["second-page.html"]))
     assert not any(trail.id in text or site["key"] in text for text in served)
     assert 'rel="nofollow"' in kit["link.html"] and 'aria-hidden="true"' in kit["link.html"] and 'tabindex="-1"' in kit["link.html"]
+    # A site that refuses inline styles would show a link hidden by its style alone.
+    assert ' hidden style="display:none">' in kit["link.html"]
     manifest = (tmp_path / "trail.json").read_text()
     assert site["token"] not in manifest and site["key"] not in json.loads(manifest).values()
     assert trap_trail.classify_token(site["token"], site["token"], site["key"]) == "replayed"
