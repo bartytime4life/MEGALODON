@@ -17,6 +17,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
+from itertools import pairwise
 import json
 import re
 from typing import Any
@@ -28,6 +29,7 @@ SCHEMA = "megalodon-trap-log-v1"
 MAX_FILES = 64
 FAR_APART = timedelta(minutes=5)
 HOLE = timedelta(days=1)
+MAX_HOLES = 10
 _TIME = r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?"
 _BETWEEN = r"[\s|\u2502\[\]:-]"
 _ENTRY = re.compile(rf"{_BETWEEN}*(?P<at>{_TIME})(?!\d){_BETWEEN}*(?:(?:INFO|WARN|WARNING|ERROR|DEBUG|LOG|STDOUT|STDERR)"
@@ -54,13 +56,19 @@ class _Part:
         self.records: Counter[trap_trail.Record] = Counter()
         self.first: datetime | None = None
         self.last: datetime | None = None
+        self.hours: dict[datetime, tuple[datetime, datetime]] = {}
         self.pages: tuple[int, int] | None = None
+        self.same: int | None = None
 
     def entry(self, at: datetime | None, message: str) -> None:
         self.entries += 1
         if at is not None:
             self.first = min(self.first or at, at)
             self.last = max(self.last or at, at)
+            # The first and last entry of each hour: enough to see a day without one, however long the log is.
+            hour = at.replace(minute=0, second=0, microsecond=0)
+            first, last = self.hours.get(hour, (at, at))
+            self.hours[hour] = min(first, at), max(last, at)
         for line in message.splitlines():
             if not line.startswith(trap_trail.MARKER):
                 self.refused += trap_trail.MARKER in line
@@ -109,6 +117,9 @@ def _json_parts(documents: list[Any]) -> list[_Part]:
             pages, total = document.get("totalPages"), document.get("totalItems")
             if type(pages) is int and type(total) is int:
                 part.pages = pages, total
+                # Only to know a page that is given twice. It leaves this run nowhere.
+                part.same = hash(tuple((item["timestamp"], item["message"]) for item in items
+                                       if isinstance(item["timestamp"], str)))
         parts.append(part)
     return parts + ([loose] if loose.entries else [])
 
@@ -148,8 +159,8 @@ def review(logs: Iterable[tuple[str, bytes]], trails: Iterable[trap_trail.Trail]
     """What the trap records of some saved logs (name, content) say."""
     files, gaps = [], []
     records: Counter[trap_trail.Record] = Counter()
-    pages: dict[tuple[int, int], int] = {}
-    windows = []
+    pages: dict[tuple[int, int], dict[int | None, int]] = {}
+    hours: dict[datetime, tuple[datetime, datetime]] = {}
     refused = far = entries = 0
     for name, data in logs:
         if len(files) >= MAX_FILES:
@@ -163,25 +174,33 @@ def review(logs: Iterable[tuple[str, bytes]], trails: Iterable[trap_trail.Trail]
             records |= part.records
             refused, far, entries = refused + part.refused, far + part.far, entries + part.entries
             if part.pages is not None:
-                pages[part.pages] = pages.get(part.pages, 0) + 1
+                pages.setdefault(part.pages, {})[part.same] = part.entries
+            for hour, (first, last) in part.hours.items():
+                known_first, known_last = hours.get(hour, (first, last))
+                hours[hour] = min(known_first, first), max(known_last, last)
         first = min((part.first for part in parts if part.first), default=None)
         last = max((part.last for part in parts if part.last), default=None)
-        if first and last:
-            windows.append((first, last))
         count = sum(part.entries for part in parts)
         files.append({"source": name, "format": kind, "entries": count, "first": _shown(first), "last": _shown(last)})
         if not count:
             gaps.append(f"{name} holds no entry")
 
-    for (wanted, _), saved in pages.items():
-        if saved < wanted:
-            gaps.append(f"{saved} of {wanted} pages of a saved log were given: the rest was not read")
-    windows.sort()
-    for index, (first, _) in enumerate(windows[1:], 1):
-        end = max(last for _, last in windows[:index])
-        if first - end > HOLE:
-            gaps.append(f"no entry between {_shown(end)} and {_shown(first)}: a quiet site and a log that was not saved "
-                        "look the same")
+    for (wanted, total), saved in pages.items():
+        # Two logs with the same totals share a place here, so there can be more pages than one log has.
+        logs_given = max(1, -(-len(saved) // max(wanted, 1)))
+        held = sum(saved.values())
+        if len(saved) < wanted * logs_given:
+            gaps.append(f"{len(saved)} of {wanted * logs_given} pages of a saved log were given: the rest was not read")
+        elif held != total * logs_given:
+            gaps.append(f"the pages given hold {held} entries where the log names {total * logs_given}: some may be "
+                        "missing")
+    spans = [hours[hour] for hour in sorted(hours)]
+    holes = [(end, first) for (_, end), (first, _) in pairwise(spans) if first - end > HOLE]
+    for end, first in holes[:MAX_HOLES]:
+        gaps.append(f"no entry between {_shown(end)} and {_shown(first)}: a quiet site and a log that was not saved "
+                    "look the same")
+    if len(holes) > MAX_HOLES:
+        gaps.append(f"{len(holes) - MAX_HOLES} more times without an entry for over a day")
     if refused:
         gaps.append(f"{refused} lines name a trap record but hold none in its exact form: a visitor's own words, or a "
                     "record that was cut, wrapped or changed on its way here")
@@ -193,7 +212,8 @@ def review(logs: Iterable[tuple[str, bytes]], trails: Iterable[trap_trail.Trail]
                                       **({"known": known} if known is not None else {}))
     # In the order they happened, and a page before the token sent with it.
     for record in sorted(records.elements(), key=lambda r: (r.at, trap_trail.STAGES.index(r.stage))):
-        reviewer.feed([trap_trail.format_record(record.at, record.address, record.trail, record.stage).encode()])
+        reviewer.feed([trap_trail.format_record(record.at, record.address, record.trail, record.stage,
+                                                 timespec="milliseconds").encode()])
     found = reviewer.report("")
     if found["trails"]["records_rejected"]:
         gaps.append(f"{found['trails']['records_rejected']} records carry a time or an address that cannot be right")
@@ -208,6 +228,8 @@ def review(logs: Iterable[tuple[str, bytes]], trails: Iterable[trap_trail.Trail]
             "do that too.",
             "The address is the one the site's program wrote. Many people can share it, and behind a proxy it can be "
             "the proxy's, or one the visitor chose.",
+            "Two logs with the same number of pages and entries cannot be told apart, so a page of one can hide that the "
+            "other lacks one.",
             "Touches by one address in the same second and the same stage, in two saved logs, count once.",
         ],
     }

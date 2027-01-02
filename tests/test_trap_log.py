@@ -91,11 +91,23 @@ def test_logs_that_overlap_count_once_and_two_touches_in_one_count_twice():
 
 
 def test_what_is_missing_is_told():
-    one = page(entry("x"), pages=3, total=1200)
+    one, two, three = (page(entry(text), pages=3, total=3) for text in "xyz")
     assert read(one)["gaps"] == ["1 of 3 pages of a saved log were given: the rest was not read"]
-    assert read(one + b"\n" + one, one)["gaps"] == []
+    assert read(one + b"\n" + two, three, one)["gaps"] == []
+    # The same page again is not another page, and the first pages of two logs are not one whole log.
+    assert read(one, one, one)["gaps"] == ["1 of 3 pages of a saved log were given: the rest was not read"]
+    first, other = (page(entry(text), entry(text), pages=2, total=3) for text in "ab")
+    assert read(first, other)["gaps"] == ["the pages given hold 4 entries where the log names 3: some may be missing"]
+    assert read(one, two, three, page(entry("w"), pages=3, total=3))["gaps"] == [
+        "4 of 6 pages of a saved log were given: the rest was not read"]
     later = read(page(entry("x")), page(entry("y", 3 * 86400)), page(entry("z", 3 * 86400 + 60)))["gaps"]
     assert len(later) == 1 and "2027-01-02T12:00:00+00:00 and 2027-01-05T12:00:00+00:00" in later[0]
+    # However the same entries are packed, and under a log that spans them all.
+    inside = read(page(entry("x"), entry("y", 4 * 86400)))["gaps"]
+    assert inside == read(page(entry("x")), page(entry("y", 4 * 86400)))["gaps"] and len(inside) == 1
+    many = read(page(*(entry("x", day * 2 * 86400) for day in range(15))))["gaps"]
+    assert len(many) == 11 and many[-1] == "4 more times without an entry for over a day"
+    assert read(page(*(entry("x", day * 86400) for day in range(15))))["gaps"] == []
     assert read(page())["gaps"] == ["log0 holds no entry"]
     assert "differ by more than 5 minutes" in read(page(entry(record("opened"), 400)))["gaps"][0]
     assert "cannot be right" in read(page(entry(record("opened", 90 * 86400), 90 * 86400)))["gaps"][0]
@@ -108,6 +120,15 @@ def test_what_is_missing_is_told():
 def test_another_file_is_refused_and_never_called_clean(log, said):
     with pytest.raises(ValidationError, match=said):
         read(log)
+
+
+def test_a_time_keeps_its_fraction():
+    """Two touches 3599.2 seconds apart are within one hour, as they are in the review of an access log."""
+    lines = [record("followed").replace("12:00:00Z", at) for at in ("12:00:00.900Z", "13:00:00.100Z")]
+    direct = web_review.review([line.encode() + b"\n" for line in lines], source="", scan=False, trails=[TRAIL],
+                               reference=NOW + timedelta(days=30))[0]
+    report = read(page(entry(lines[0]), entry(lines[1], 3600)))
+    assert report["findings"] == direct["findings"] and len(report["findings"]) == 1
 
 
 def test_entries_without_a_page_around_them():

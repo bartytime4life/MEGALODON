@@ -138,9 +138,10 @@ def classify_token(sent: Any, given: str, key: str) -> str | None:
 
 # ---------------------------------------------------------------- the record
 
-def format_record(at: datetime, address: str, trail: str, stage: str) -> str:
+def format_record(at: datetime, address: str, trail: str, stage: str, *, timespec: str = "seconds") -> str:
     """The one line a site writes when its trail is touched. Refuses anything not in the form `parse_record` takes."""
-    line = MARKER + json.dumps({"v": RECORD_FORMAT, "at": at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    when = at.astimezone(timezone.utc).replace(tzinfo=None).isoformat(timespec=timespec) + "Z"
+    line = MARKER + json.dumps({"v": RECORD_FORMAT, "at": when,
                                 "ip": address, "trail": trail, "stage": stage}, separators=(",", ":"))
     if parse_record(line) is None:
         raise ValidationError("this cannot be written as a trap record")
