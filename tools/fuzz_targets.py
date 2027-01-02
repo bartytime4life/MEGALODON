@@ -27,7 +27,7 @@ if str(ROOT) not in sys.path:
 from megalodon import apk_review, auth_review, crypto_inventory, domain_signals, epss, firmware_keys, incident_atlas  # noqa: E402
 from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trap_look, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
-from megalodon import block_codecs, rsa_weakness, trap_trail, web_attack, web_review  # noqa: E402
+from megalodon import block_codecs, rsa_weakness, trap_log, trap_trail, web_attack, web_review  # noqa: E402
 from megalodon import dex_strings, extension_watch, mail_review, misp_feed, misp_share_guard, squashfs_reader, threat_feeds, ubuntu_notices  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
@@ -530,6 +530,21 @@ def _trap_token(data):
     trap_trail.classify_token(data.decode('utf-8', 'replace'), FUZZ_TOKEN, 'secret')
 
 
+def _trap_log_seeds():
+    record = trap_trail.format_record(datetime(2026, 12, 19, 12, tzinfo=timezone.utc), '203.0.113.5', FUZZ_TRAIL.id,
+                                      'forged')
+    entry = {'timestamp': '2026-12-19T12:00:00.123Z', 'level': 'INFO', 'source': 'STDOUT', 'message': record}
+    return [json.dumps({'totalItems': 2, 'totalPages': 2, 'items': [entry, {**entry, 'message': 'x'}]}).encode(),
+            f'2026-12-19T12:00:00Z INFO {record}\n[2026-12-19 12:00:01] [STDERR] x\n| 2026-12-19 12:00:02 | LOG | '
+            f'{record} |\n{record}\n'.encode()]
+
+
+def _trap_log(data):
+    report = trap_log.review([('fuzz', data)], [FUZZ_TRAIL], reference=datetime(2026, 12, 19, tzinfo=timezone.utc))
+    if not {finding['rule_id'] for finding in report['findings']} <= {'TRAP_TRAIL_FOLLOWED'}:
+        raise AssertionError('another finding')
+
+
 def _access(data):
     reviewer = web_review.WebReviewer(lure_pages=['/lure-page'],
                                       scan=web_review.ScanSettings(distinct_paths=5, distinct_params=5, distinct_ids=5,
@@ -675,6 +690,8 @@ TARGETS = {t.name: t for t in (
     Target('auth-log', _auth, (), _auth_seeds),
     Target('web-access-log', _access, (), _access_seeds, 'What `megalodon web-review` reads.'),
     Target('trap-token', _trap_token, (), _trap_token_seeds, 'A token sent back to a trap trail.'),
+    Target('trap-log', _trap_log, (validation.ValidationError,), _trap_log_seeds,
+           'A saved application log, as `megalodon trap read` reads it.'),
     Target('journal-header', journal_integrity.header, (), _journal_seeds),
     Target('epss-scores', epss.parse, (epss.EpssError,), _epss_seeds, 'A downloaded or imported daily scores file.'),
     Target('ubuntu-notice', _notice, (ubuntu_notices.NoticeError,), _notice_seeds,
