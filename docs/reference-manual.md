@@ -1694,7 +1694,9 @@ python -m megalodon.offline \
 ```
 
 Use `--source zeek-json` or `--source zeek-tsv` with
-`--zeek-version X.Y.Z` for a separately produced `conn.log`. An optional reviewed
+`--zeek-version X.Y.Z` for a separately produced `conn.log`, and leave out
+`--max-records` and `--timeout` to get their larger limits: 100,000 flows from
+up to 100 files, zipped or not ([a whole day](offline-analysis.md#a-whole-day-of-zeek-logs)). An optional reviewed
 `baseline.json` under the input root can be selected with
 `--reference-baseline RELATIVE_PATH`.
 
@@ -1707,7 +1709,8 @@ candidate analysis, and the dashboard. The result is uncalibrated descriptive
 context, with no threat probability or network action. See the
 [comparison contract](offline-analysis.md#read-only-baseline-comparison).
 
-The command accepts one nonempty regular input file up to 64 MiB, uses fixed
+The command accepts one nonempty regular capture up to 64 MiB, or Zeek logs up to
+128 MiB together, uses fixed
 adapter schemas and limits, and creates a new mode-0700 output directory with
 mode-0600 files:
 

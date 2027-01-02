@@ -109,6 +109,17 @@ def test_a_missing_hour_is_named_as_unknown(run, tmp_path, form):
     assert "unknown, not quiet" in said and "60 minutes" in said
 
 
+def test_a_file_that_spans_the_others_covers_their_gap(run):
+    flows = list(days.spread(4800))
+    early, late, everywhere = flows[:800], flows[4000:-1], [flows[900], flows[-1]]
+    def gaps(**files):
+        return run({name + ".log": days.as_json(rows) for name, rows in files.items()}, out="-".join(files))[2]["input_files"]["gaps"]
+    assert len(gaps(early=early, late=late)) == 1
+    # The third file starts inside that gap and ends last, so only the stretch before it stays unknown.
+    gap, = gaps(early=early, late=late, everywhere=everywhere)
+    assert gap["before_offset_us"] < 5 * 3600 * 1_000_000
+
+
 # What must still be refused, whole.
 
 @BOTH
@@ -123,7 +134,7 @@ def test_one_flow_over_the_limit_refuses_the_log_and_says_how_to_split_it(run, f
 def test_the_limit_is_100000_flows_for_zeek_and_still_10000_for_packets():
     assert common.ZeekLimits().records == 100_000 and common.Limits().records == 10_000
     for limits, over in ((common.ZeekLimits, 100_001), (common.Limits, 10_001)):
-        with pytest.raises(common.OfflineError, match="^INVALID_LIMIT$"):
+        with pytest.raises(common.OfflineError, match=r"^INVALID_LIMIT$"):
             limits(records=over)
 
 
@@ -265,6 +276,22 @@ def test_a_whole_day_can_be_the_reference_for_the_next(run, tmp_path):
     assert [(f["rule"], f["evidence"]["port"]) for f in findings(tmp_path, "b")] == [("NEW_DESTINATION_PORT", 8443)]
 
 
+def test_a_day_with_very_many_ports_opens_and_compares(run, tmp_path, capsys):
+    rows = [{**f, "id.resp_p": 1 + n % 65535} if f["proto"] == "udp" else f
+            for n, f in enumerate(days.spread(70_000))]
+    assert run({"a.log": days.as_json(rows)}, out="a")[0] == 0
+    raw = (tmp_path / "a/baseline.json").read_bytes()
+    assert len(raw) > 1024 * 1024
+    assert load_offline_projection(tmp_path / "a")["summary"]["destination_ports_truncated"] is True
+    (tmp_path / "a.json").write_bytes(raw)
+    assert run({"b.log": days.as_json(days.spread(20_000))}, out="b")[0] == 0
+    (tmp_path / "b.json").write_bytes((tmp_path / "b/baseline.json").read_bytes())
+    assert compare.main(["--input-root", str(tmp_path), "--reference", "a.json", "--current", "b.json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["truncated"] is True and len(result["changed_destination_ports"]) == 256
+    assert result["changed_destination_ports_count"] > 20_000
+
+
 def test_a_run_saved_with_the_old_limits_still_opens(run, tmp_path):
     from dataclasses import asdict
     assert run({"conn.log": days.as_json(days.spread(500))})[0] == 0
@@ -286,7 +313,7 @@ def test_the_hud_refuses_a_run_record_that_contradicts_itself(run, tmp_path, cha
     assert run({"conn.log": days.as_json(days.spread(500))})[0] == 0
     path = tmp_path / "run/manifest.json"
     path.write_text(json.dumps({**json.loads(path.read_text()), **change}))
-    with pytest.raises(common.OfflineError, match="^INVALID_OFFLINE_MANIFEST$"):
+    with pytest.raises(common.OfflineError, match=r"^INVALID_OFFLINE_MANIFEST$"):
         load_offline_projection(tmp_path / "run")
 
 
@@ -300,5 +327,5 @@ def test_the_hud_refuses_a_joined_finding_the_day_cannot_hold(run, tmp_path, cha
     finding = json.loads(path.read_text())
     finding["evidence"].update(change)
     path.write_text(json.dumps(finding) + "\n")
-    with pytest.raises(common.OfflineError, match="^INVALID_OFFLINE_CANDIDATE$"):
+    with pytest.raises(common.OfflineError, match=r"^INVALID_OFFLINE_CANDIDATE$"):
         load_offline_projection(tmp_path / "run")

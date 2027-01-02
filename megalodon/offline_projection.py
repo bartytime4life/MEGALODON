@@ -11,20 +11,19 @@ import stat
 from typing import Any
 
 from .capabilities import runtime_platform
-from .offline.analysis import MAX_CANDIDATES, FANOUT_DESTINATIONS, FANOUT_WINDOW_US
+from .offline.analysis import BURST_RECORDS, MAX_CANDIDATES, FANOUT_DESTINATIONS, FANOUT_WINDOW_US
 from .offline.baseline import validate_baseline
-from .offline.common import Limits, OfflineError, open_directory, uint, version
+from .offline.common import MAX_BASELINE_BYTES, Limits, OfflineError, ZeekLimits, open_directory, uint, version
 from .offline.reports import REPORT_NAMES, case_id
-from .offline.zeek import json_object
+from .offline.zeek import MAX_FILES, json_object
 
 
 MANIFEST_NAME = "manifest.json"
 MAX_MANIFEST_BYTES = 64 * 1024
-MAX_BASELINE_BYTES = 1024 * 1024
 MAX_CANDIDATES_BYTES = 1024 * 1024
 MAX_CANDIDATE_LINE_BYTES = 16 * 1024
 MAX_PROJECTED_PORTS = 12
-MAX_REPORT_SET_BYTES = 16 * 1024 * 1024
+MAX_REPORT_SET_BYTES = ZeekLimits().report_bytes  # A packet run's own limits hold it to 16 MiB.
 
 _COMPLETE_MANIFEST_FIELDS = {
     "schema",
@@ -250,7 +249,46 @@ def _utc_timestamp(value: object) -> datetime:
     return parsed
 
 
-def _manifest(value: dict[str, Any]) -> tuple[dict[str, Any], Limits]:
+def _left_out_findings(value: dict[str, Any], kept: int) -> list[str]:
+    left_out = value.get("candidates_left_out")
+    if "candidates_left_out" not in value:
+        return []
+    if (type(left_out) is not dict or not left_out or not set(left_out) <= set(_CANDIDATE_RULES)
+            or kept != MAX_CANDIDATES or any(uint(count, 2**31) == 0 for count in left_out.values())):
+        _fail("INVALID_OFFLINE_MANIFEST")
+    return [f"{sum(left_out.values())} more review candidates were found and left out. Each rule keeps an equal share of "
+            f"the {MAX_CANDIDATES} places, and within a rule those with the most records stay."]
+
+
+def _input_gaps(value: dict[str, Any], limits: Limits) -> list[str]:
+    if "input_files" not in value:
+        return []
+    files = value["input_files"]
+    if type(files) is not dict or set(files) != {"count", "compressed", "unpacked_bytes", "gaps"}:
+        _fail("INVALID_OFFLINE_MANIFEST")
+    count = uint(files["count"], MAX_FILES)
+    compressed = uint(files["compressed"], count)
+    uint(files["unpacked_bytes"], limits.input_bytes)
+    gaps = files["gaps"]
+    if count + compressed < 2 or type(gaps) is not list or len(gaps) >= count:
+        _fail("INVALID_OFFLINE_MANIFEST")
+    minutes, last = [], 0
+    for gap in gaps:
+        if type(gap) is not dict or set(gap) != {"after_offset_us", "before_offset_us"}:
+            _fail("INVALID_OFFLINE_MANIFEST")
+        after, before = (uint(gap[name], 4_103_049_600_000_000) for name in ("after_offset_us", "before_offset_us"))
+        if not last <= after <= before:
+            _fail("INVALID_OFFLINE_MANIFEST")
+        last = before
+        minutes.append((before - after) // 60_000_000)
+    if not gaps:
+        return []
+    return [f"No flow was written for a while between the files, {len(gaps)} time{'s' if len(gaps) > 1 else ''}. The "
+            f"longest lasted {max(minutes)} minutes. A missing file and a silent network look the same here, so that time "
+            "is unknown, not quiet."]
+
+
+def _manifest(value: dict[str, Any]) -> tuple[dict[str, Any], Limits, list[str]]:
     fields = set(value)
     left_out = value.get('skipped_unsupported_records')
     if value.get('source') in ('zeek-json', 'zeek-tsv') and left_out != 0 and 'source_quality' not in value:
@@ -263,6 +301,8 @@ def _manifest(value: dict[str, Any]) -> tuple[dict[str, Any], Limits]:
                 }):
             _fail("INVALID_OFFLINE_MANIFEST")
         fields.remove('source_quality')
+    if value.get('source') in ('zeek-json', 'zeek-tsv'):
+        fields -= {'candidates_left_out', 'input_files'}
     if fields != _COMPLETE_MANIFEST_FIELDS:
         _fail("INVALID_OFFLINE_MANIFEST")
     source = value.get("source")
@@ -299,12 +339,14 @@ def _manifest(value: dict[str, Any]) -> tuple[dict[str, Any], Limits]:
     if not isinstance(limits_value, dict) or set(limits_value) != set(Limits.__dataclass_fields__):
         _fail("INVALID_OFFLINE_MANIFEST")
     try:
-        limits = Limits(**limits_value)
+        limits = (Limits if source == "tshark" else ZeekLimits)(**limits_value)
         accepted = uint(value.get("accepted_records"), limits.records)
         scanned = uint(value.get("scanned_records"), limits.records)
         skipped = uint(value.get("skipped_unsupported_records"), limits.records)
         input_bytes = uint(value.get("input_bytes"), limits.input_bytes)
         candidate_count = uint(value.get("candidate_count"), MAX_CANDIDATES)
+        left_out_findings = _left_out_findings(value, candidate_count)
+        gaps = _input_gaps(value, limits)
     except (OfflineError, TypeError):
         _fail("INVALID_OFFLINE_MANIFEST")
     if input_bytes == 0 or accepted + skipped != scanned:
@@ -339,7 +381,7 @@ def _manifest(value: dict[str, Any]) -> tuple[dict[str, Any], Limits]:
         "reference_baseline_used": value["reference_baseline_used"],
         "action_status": "not_attempted",
         "egress": "not_implemented_policy_required",
-    }, limits
+    }, limits, [*gaps, *left_out_findings]
 
 
 def _baseline(value: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
@@ -410,7 +452,7 @@ def _candidate(value: dict[str, Any], run: dict[str, Any]) -> str:
                 or protocol not in {"TCP", "UDP"}
                 or any(
                     not isinstance(evidence.get(name), str)
-                    or not re.fullmatch(r"host-[0-9]{5}", evidence[name])
+                    or not re.fullmatch(r"host-[0-9]{5,6}", evidence[name])
                     for name in ("src", "dst")
                 )
             ):
@@ -428,7 +470,7 @@ def _candidate(value: dict[str, Any], run: dict[str, Any]) -> str:
                                   "record_numbers"}
                     or run["record_kind"] != "flow"
                     or not isinstance(evidence.get("src"), str)
-                    or not re.fullmatch(r"host-[0-9]{5}", evidence["src"])
+                    or not re.fullmatch(r"host-[0-9]{5,6}", evidence["src"])
                     or not isinstance(evidence.get("protocol"), str)
                     or evidence["protocol"] not in {"TCP", "UDP"}):
                 _fail("INVALID_OFFLINE_CANDIDATE")
@@ -446,13 +488,18 @@ def _candidate(value: dict[str, Any], run: dict[str, Any]) -> str:
             if not all(numbers) or len(set(numbers)) != count:
                 _fail("INVALID_OFFLINE_CANDIDATE")
         else:
-            if set(evidence) != {"src", "relative_minute", "records"}:
+            joined = {"last_relative_minute", "busy_minutes"} & set(evidence)
+            if (set(evidence) != {"src", "relative_minute", "records"} | joined or len(joined) == 1
+                    or (joined and run["record_kind"] != "flow")):
                 _fail("INVALID_OFFLINE_CANDIDATE")
             src = evidence.get("src")
-            if not isinstance(src, str) or not re.fullmatch(r"host-[0-9]{5}", src):
+            if not isinstance(src, str) or not re.fullmatch(r"host-[0-9]{5,6}", src):
                 _fail("INVALID_OFFLINE_CANDIDATE")
-            uint(evidence.get("relative_minute"), 68_374_080)
-            if uint(evidence.get("records"), accepted) < 20:
+            first = uint(evidence.get("relative_minute"), 68_374_080)
+            busy = uint(evidence["busy_minutes"], accepted) if joined else 1
+            last = uint(evidence["last_relative_minute"], 68_374_080) if joined else first
+            if ((joined and not 2 <= busy <= last - first + 1)
+                    or uint(evidence.get("records"), accepted) < BURST_RECORDS * busy):
                 _fail("INVALID_OFFLINE_CANDIDATE")
     except OfflineError:
         _fail("INVALID_OFFLINE_CANDIDATE")
@@ -472,6 +519,7 @@ class _CandidateSupport:
         self.minutes = {item['minute']: item['count']
                         for item in baseline['relative_minutes']}
         self.max_host = 2 * accepted
+        self.accepted = accepted
         self.seen: set[tuple] = set()
         self.regular: Counter = Counter()
         self.bursts: Counter = Counter()
@@ -490,20 +538,20 @@ class _CandidateSupport:
         if rule == 'NEW_DESTINATION_PORT':
             port = (evidence['protocol'], uint(evidence['port'], 65535))
             identity = (rule, *port)
-            if uint(evidence['records'], 10000) != self.ports.get(port, 0):
+            if uint(evidence['records'], self.accepted) != self.ports.get(port, 0):
                 _fail('INVALID_OFFLINE_CANDIDATE')
         elif rule == 'REGULAR_INTERVAL':
             port = (evidence['protocol'], uint(evidence['port'], 65535))
             identity = (rule, evidence['src'], evidence['dst'], *port)
-            self.regular[port] += uint(evidence['unique_observations'], 10000)
+            self.regular[port] += uint(evidence['unique_observations'], self.accepted)
             if self.regular[port] > self.ports.get(port, 0):
                 _fail('INVALID_OFFLINE_CANDIDATE')
         elif rule == 'HOST_FANOUT':
             port = (evidence['protocol'], uint(evidence['port'], 65535))
             identity = (rule, evidence['src'], *port)
-            count = uint(evidence['distinct_destinations'], 10000)
+            count = uint(evidence['distinct_destinations'], self.accepted)
             self.fanouts[port] += count
-            numbers = {uint(number, 10000) for number in evidence['record_numbers']}
+            numbers = {uint(number, self.accepted) for number in evidence['record_numbers']}
             first = uint(evidence['first_offset_us'], 4_102_444_800_000_000) // FANOUT_WINDOW_US
             last = uint(evidence['last_offset_us'], 4_102_444_800_000_000) // FANOUT_WINDOW_US
             if (self.fanouts[port] > self.ports.get(port, 0)
@@ -513,12 +561,15 @@ class _CandidateSupport:
             self.fanout_records.update(numbers)
         else:
             minute = uint(evidence['relative_minute'], 68_374_080)
-            count = uint(evidence['records'], 10000)
+            count = uint(evidence['records'], self.accepted)
             identity = (rule, evidence['src'], minute)
-            self.bursts[minute] += count
+            last = uint(evidence.get('last_relative_minute', minute), 68_374_080)
             self.burst_total += count
-            if (self.bursts[minute] > self.minutes.get(minute, 0) or
-                    self.burst_total > self.port_53_total):
+            if last == minute:
+                self.bursts[minute] += count
+            # Count over the day's own minutes, so a long claimed stretch costs no more than a short one.
+            held = sum(number for at, number in self.minutes.items() if minute <= at <= last)
+            if (max(count, self.bursts[minute]) > held or self.burst_total > self.port_53_total):
                 _fail('INVALID_OFFLINE_CANDIDATE')
         if identity in self.seen:
             _fail('INVALID_OFFLINE_CANDIDATE')
@@ -564,7 +615,7 @@ def load_offline_projection(path: str | Path) -> dict[str, Any]:
         baseline_value = json_object(data["baseline.json"].decode("ascii"))
     except (UnicodeDecodeError, OfflineError):
         _fail("INVALID_OFFLINE_REPORT_JSON")
-    run, limits = _manifest(manifest_value)
+    run, limits, notes = _manifest(manifest_value)
     if sum(sizes.values()) > limits.report_bytes:
         _fail("OFFLINE_REPORT_SIZE_LIMIT")
     summary = _baseline(baseline_value, run)
@@ -579,6 +630,7 @@ def load_offline_projection(path: str | Path) -> dict[str, Any]:
             *([f"{run['skipped_unsupported_records']} of {run['scanned_records']} {run['record_kind']} records are "
                "of kinds MEGALODON does not read. They were left out, so this is not complete coverage of the file."]
               if run["skipped_unsupported_records"] else []),
+            *notes,
             "Review candidates are not malware verdicts or response authorization.",
             "Counts preserve packet or flow units; runs from different sources are not joined.",
             "The snapshot excludes addresses, capture paths, packet bytes, and candidate evidence details.",

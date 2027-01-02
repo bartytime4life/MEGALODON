@@ -179,9 +179,20 @@ def test_identical_relative_minutes_report_no_changes():
     assert result['changed_relative_minutes_count'] == 0
 
 
-def test_changed_relative_minutes_limit_fails_closed():
+def test_too_many_changed_minutes_are_compared_by_hour_then_by_day_then_refused():
     before = _minute_value([(minute, 1) for minute in range(257)])
     after = _minute_value([(minute, 1 + minute % 2) for minute in range(257)])
+    result = compare.compare_baselines(before, after)
+    assert result['relative_minute_bin'] == 60
+    # 30 of 60 minutes doubled: 90 of 385 against 60 of 257, and the last 17 minutes hold 25 against 17.
+    assert result['changed_relative_minutes'] == [
+        *(dict(minute=hour * 60, reference_count=60, current_count=90, change='share_increased') for hour in range(4)),
+        dict(minute=240, reference_count=17, current_count=25, change='share_decreased')]
+    def every(step):
+        return (_minute_value([(n * step, 1) for n in range(257)]),
+                _minute_value([(n * step, 1 + n % 2) for n in range(257)]))
+    assert compare.compare_baselines(*every(60))['relative_minute_bin'] == 1440
+    before, after = every(1440)
     with pytest.raises(OfflineError, match=r'^COMPARISON_MINUTE_LIMIT$'):
         compare.compare_baselines(before, after)
 
@@ -209,8 +220,13 @@ def test_sample_and_output_bounds_never_return_a_successful_prefix():
     result = compare.compare_baselines(before, after)
     assert result['changed_destination_ports_count'] == 256
     assert len(json.dumps(result).encode()) < compare.MAX_RECEIPT_BYTES
-    with pytest.raises(OfflineError, match=r'^COMPARISON_PORT_LIMIT$'):
-        compare.compare_baselines(before, _value([('TCP', port) for port in range(128, 257)]))
+    assert result['truncated'] is False
+    # One more changed port than fits: the largest difference in share stays, and the receipt says it is cut.
+    after = _value([('TCP', port) for port in range(128, 257)] + [('TCP', 256)])
+    result = compare.compare_baselines(before, after)
+    ports = [row['port'] for row in result['changed_destination_ports']]
+    assert (result['changed_destination_ports_count'], len(ports), result['truncated']) == (257, 256, True)
+    assert ports == sorted(ports) and 256 in ports and set(range(128)) <= set(ports)
 
 
 def _files(tmp_path, monkeypatch):
@@ -324,8 +340,9 @@ def test_cli_combined_port_and_minute_bounds(tmp_path, monkeypatch, capsys, minu
     assert len(captured.out.splitlines()) == 1
     result = json.loads(captured.out)
     if minute_count == 257:
-        assert status == 1
-        assert result == dict(compare._receipt('failed'), failure_code='COMPARISON_MINUTE_LIMIT')
+        assert status == 0
+        assert result['relative_minute_bin'] == 60
+        assert len(captured.out.encode('ascii')) <= compare.MAX_RECEIPT_BYTES
         return
     assert status == 0
     assert result['changed_destination_ports_count'] == 256
