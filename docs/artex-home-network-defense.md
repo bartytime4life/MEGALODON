@@ -189,6 +189,32 @@ host. A `dig @8.8.8.8` that is not redirected shows as `DNS_BYPASS`, and a progr
 guard's lists shows as new egress. The guard's own report (`egress-guard/report.sh`) and MEGALODON's findings
 should agree; where they do not, the guard is not holding.
 
+### Fourth pass: version 0.7.3
+
+Read at [`v0.7.3`](https://github.com/BaaRai/ARTEX/tree/v0.7.3) (`13afe834`, December 30, 2026) on January 1 and 2,
+2027, again as material only.
+
+| What changed in ARTEX, with its source file | What MEGALODON sees now | What it misses |
+| --- | --- | --- |
+| It compares a page it only guessed, such as `/.env`, with the rest of the site, and skips one that looks like a trap (`traffic/decoy_guessed.go`). | The first request for a trap you listed is still `WEB_TRIPWIRE`, because ARTEX has to ask before it can judge. [`web-exposure --trap`](web-exposure.md#does-your-own-trap-look-fake---trap) says whether your trap gives itself away. | Another tool may judge in another way. "No giveaway" is not "convincing". |
+| It waits to be called back at `oob-` and 32 characters in DNS, or `/oob/oob_` and 32 characters on the web, on a server the attacker chooses (`oob/oob.go`). Off until it is set up. | Such an address sent to your web server is `WEB_ATTACK_SENT` (MEDIUM). A lookup of it from your network is `OAST_CALLBACK` (HIGH). [How the two fit together](host-tripwires.md#an-address-to-call-home-at). | Lookups need `dns_names` turned on, which is off by default. Encrypted DNS, an address inside a form body, and a name of another form are not seen. |
+| A finding can be saved as a proof file that repeats the attack, and repeated to see whether it still works (`docs/proof-bundles.md`). | [`artex-triage`](artex-findings-triage.md#proof-files-and-replay-results) says what the file holds and what the result means. It runs and sends nothing. | A result that no longer works is not proof of a fix, and does not say which address was tested. |
+| The findings CSV has four more columns (`report/findings.go`). | Both layouts are read. | The CVSS vector is not checked. |
+
+**Still never trust or ignore the `ARTEX-Assessment/1.0` label.** Anyone can send it, and an unauthorized run has no
+reason to. Finding none of the signs above does not rule ARTEX out either: names, labels and pacing can all be changed.
+
+**Rehearse it.** This runs two made-up traps, one address to call home at and one call home through the real code. It
+opens no connection, reads none of your files and raises no alert.
+
+```bash
+megalodon-evaluate artex-rehearsal
+```
+
+Each case shows what was `expected` and what was `found`. The last one is the same call home with DNS names off: it
+finds nothing, which is how MEGALODON comes. A pass shows what the code says. It does not show that your own traps are
+set, that your web log is read or that DNS names are on.
+
 ### Reading an ARTEX report you ran yourself
 
 Use [the saved report exercise](artex-findings-triage.md#review-evidence-side-by-side)
