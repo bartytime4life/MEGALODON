@@ -506,8 +506,39 @@ def siem(_):
         (AMBER, "OCSF was only checked on paper", "Each record matches the published definitions. No other program has read one yet.")])
 
 
+def theft(_):
+    from megalodon import credential_upload as upload
+    minutes = upload.WINDOW_SECONDS // 60
+    return flow("When a program reads your passwords, then sends data out",
+                "Two watches each see half. Together they raise one alert, named CREDENTIAL_THEN_UPLOAD.", [
+        (BLUE, "Reads", "A program opens a file where passwords or sign-ins are kept, and it is not one that normally does.", "Seen by the credential watch", SOFT),
+        (BLUE, "Connects", f"The same program has a connection to a public address then, or within {minutes} minutes.", "Seen by the egress watch", SOFT),
+        (CORAL, "One alert", "It names the program, the file it read and the address it reached. What was sent is not known.", "HIGH or CRITICAL", "#ff9d8a"),
+        (AMBER, "You decide", "Nothing is paused or blocked. Change the passwords from another computer if it was not you.", "It only tells you", "#ffd98a")], [
+        (TEAL, "Both watches must run", "If one is off, nothing can be joined, and that is said. It is never shown as nothing found."),
+        (AMBER, "What it misses", "One program that reads while another sends, and hostile code inside your browser."),
+        (PURPLE, "Not proven yet", "Tested on 25 made-up cases, three of them thefts it is known to miss. No real theft has been recorded.")])
+
+
+def fronts(_):
+    from megalodon import ways_in
+    if set(ways_in.FRONT) != {"blocked", "allowed", "some", "no_firewall", "not_known"}:
+        raise SystemExit("Update the firewall picture.")
+    return flow("Is a firewall in front of an open port?",
+                "The check reads this computer's own rules and gives one of five answers. It changes none of them.", [
+        (TEAL, "Blocked", "Every way through the rules ends in a refusal.", "blocked", MINT),
+        (BLUE, "Some", "Only some addresses get in, or only one network card. It lists them.", "some", SOFT),
+        (CORAL, "Allowed", "The firewall lets your network reach it.", "allowed", "#ff9d8a"),
+        (CORAL, "No firewall", "No rule here could stop anything on the way in.", "no_firewall", "#ff9d8a"),
+        (AMBER, "Not known", "The rules could not be read, or were too complicated. It says why.", "not_known", "#ffd98a")], [
+        (CORAL, "Docker goes around ufw", "ufw status can say deny while a published port is open. The check follows Docker's own path and answers allowed."),
+        (BLUE, "Your network, not the internet", "Your home router has rules of its own. They cannot be seen from this computer."),
+        (PURPLE, "How it was tested", "25 set-ups on real firewalls in a small virtual machine. That is not a measure of your computer.")], ordered=False)
+
+
 ART = {"what-changed": changes, "systems-and-logs": systems, "shared-attack": shared, "attack-stages": stages,
-       "trap-trail": trail, "file-restore": restore, "siem-export": siem}
+       "trap-trail": trail, "file-restore": restore, "siem-export": siem, "password-theft": theft,
+       "firewall-answers": fronts}
 
 
 def render():

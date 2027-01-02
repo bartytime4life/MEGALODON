@@ -27,6 +27,7 @@ import re
 import stat
 import tempfile
 
+from . import break_in_steps
 from . import response_engine as engine
 from . import response_passes
 
@@ -115,9 +116,10 @@ def _entity_keys(entities):
 
 
 def _service(signal):
-    """The attacked service a finding names, when it names one."""
+    """The attacked service a finding names, when it names one, and whether it is one half of a call home."""
     name = signal.get('service')
-    return {'service': name} if isinstance(name, str) and name else {}
+    return ({'service': name} if isinstance(name, str) and name else {}) | (
+        {'category': 'call-home'} if signal.get('category') == 'call-home' else {})
 
 
 def events(*, ledger=engine.DEFAULT_LEDGER, observations=None, journal=None):
@@ -515,12 +517,14 @@ def text(result):
             lines.append(f'  stage: {said}')
         if _weak(row):
             lines.append(f'  weakness: {_weak(row)}')
+        for said in _paced(row):
+            lines.append(f'  commands: {said}')
     lines.append('')
     for event in result['events']:
         machine = f"{event['machine']:<14} " if event.get('machine') else ''
         tag = machine + ('' if result.get('incident') else f"{(event.get('incident') or '-')[:12]:<12} ")
         lines.append(f"{event.get('at') or '?':<20} {tag}{event['kind']:<8} {_line(event)}{_clock(event)}")
-    return '\n'.join(lines) + '\n'
+    return '\n'.join([*lines, *break_in_steps.lines(result)]) + '\n'
 
 
 def _weak(row):
@@ -538,6 +542,12 @@ def _staged(row):
 def _returned(row):
     """What links it to earlier incidents, in sentences; nothing for a fleet's incident."""
     from .incident_returns import said
+    return said(row)
+
+
+def _paced(row):
+    """How fast service accounts started programs around it, where there is a command log on this machine."""
+    from .command_pace import said
     return said(row)
 
 
@@ -559,20 +569,22 @@ def page(result):
                    f"<td>{e(ev.get('severity', ''))}</td><td>{e(_line(ev) + _clock(ev))}</td></tr>" for ev in result['events'])
     heads = ''.join(f"<li><b>{e(r['incident'])}</b> {e(r['severity'])}, {e(str(r['first']))} to {e(str(r['last']))}: "
                     f"{_count(r['findings'], 'finding')} from {e(', '.join(r['sources']))}; {_count(r['actions_applied'], 'action')} "
-                    f"carried out" + "".join(f"<br>{e(said)}" for said in (*_returned(r), *_staged(r), _weak(r)) if said) + '</li>' for r in result['incidents'])
+                    f"carried out" + "".join(f"<br>{e(said)}" for said in (*_returned(r), *_staged(r), _weak(r), *_paced(r)) if said) + '</li>' for r in result['incidents'])
+    told = break_in_steps.lines(result)
+    steps = f"<pre>{e(chr(10).join(told[1:]))}</pre>" if told else ''
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(title)}</title>
 <style>
-body{{font:14px/1.4 system-ui,sans-serif;margin:16px;background:#fff;color:#111}}
+body{{font:14px/1.4 system-ui,sans-serif;margin:16px;background:#fff;color:#111}}pre{{white-space:pre-wrap}}
 table{{border-collapse:collapse;width:100%}}td{{border-bottom:1px solid #ddd;padding:4px 6px;vertical-align:top}}
 tr.decision td{{color:#444}}tr.action td{{background:#fff6e0}}tr.undo td{{background:#e9f5ff}}
 @media (prefers-color-scheme: dark){{body{{background:#111;color:#eee}}td{{border-color:#333}}
 tr.action td{{background:#3a2e10}}tr.undo td{{background:#10283a}}tr.decision td{{color:#bbb}}}}
 </style></head><body>
-<h1>{e(title)}</h1><ul>{heads}</ul>
+<h1>{e(title)}</h1><ul>{heads}</ul>{steps}
 <table><tr><td><b>When</b></td><td><b>Incident</b></td><td><b>What</b></td><td><b>Severity</b></td><td><b>Detail</b></td></tr>
 {rows}</table></body></html>
 """
@@ -681,7 +693,8 @@ def _late_floor(at):
 
 def _every(ledger, journal):
     # The attacked service is for this machine's own view: what is sent stays as it was.
-    every = [{k: v for k, v in event.items() if k != 'service'} for event in events(ledger=ledger, journal=journal)]
+    every = [{k: v for k, v in event.items() if k not in ('service', 'category')}
+             for event in events(ledger=ledger, journal=journal)]
     every += _merges(ledger)
     every.sort(key=lambda e: str(e.get('at') or ''))
     return [dict(event, event_id=event_id(event)) for event in every]

@@ -28,7 +28,7 @@
     "docs/cybersecurity-coverage.tsv": "663db01e8e9ea7d5c0911c83a14e66b6a51f9be977653582d88bac0880299d93",
     "docs/benchmarks/efficient-recording-comparison.json": "c76c78a48f00ef759b8cc4807670699241e31912cccc60bd2ade9243832db398",
     "tools/render_current_visuals.py": "474f48e3b7716253a49a97f5b759c929a1ffeb0ec8107066ebc85d460aea9010",
-    "tools/capture_workspace.py": "006fbb52a66681da2259c7ea4737ccbd9e72bea2d30c81c7628f2f91ec4d12d7",
+    "tools/capture_workspace.py": "6bf3a7290b8da5c8c0237f75dca3b96d2e1e8ca07720e6a4fe61b6a52f67abd1",
     "docs/project-evolution.tsv": "68f4e66212cb6fdca9b524b7f0ff5848efd90e9f78b9dac43fa0ba45d4f08181",
     "tools/render_security_coverage.py": "852511672953252fbd832c05c874f05ea8460dd03be199a91ab7c43bdd5e0271",
     "tools/render_documentation_motion.py": "5c40f77a3a050e7e3cfad1f28b6ba5ff90bb496de4c7760ca4ba610972b0af2b",

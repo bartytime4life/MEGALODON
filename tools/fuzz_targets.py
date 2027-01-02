@@ -504,6 +504,7 @@ def _access_seeds():
     lines += [f'203.0.113.5 - - {stamp} "GET {FUZZ_TRAIL.second}/ HTTP/1.1" 403 0',
               trap_trail.format_record(datetime(2026, 12, 19, 12, tzinfo=timezone.utc), '203.0.113.5',
                                        FUZZ_TRAIL.id, 'forged')]
+    lines += [f'203.0.113.5 - - {stamp} "GET /go?u=%2F%2Foob-{"0f" * 16}.test HTTP/1.1" 200 5 "-" "x /oob/oob_{"0f" * 16}"']
     others = [
         f'example.test:443 203.0.113.5 - - {stamp} "GET /v HTTP/1.1" 404 5 "-" "-"',
         '{"level":"info","ts":1797681600.5,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":'

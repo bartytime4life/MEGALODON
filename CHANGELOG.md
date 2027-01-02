@@ -19,10 +19,18 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **One command checks the computer and writes one page that is safe to send.** `megalodon checkup --with-administrator` runs ten read-only checks and prints a page of counts and rule names, with no account, address or folder in it. Everything else stays in a file only you can open. Tested with made-up data, not on a real person's computer. [#1882] · [Read the checkup guide](docs/checkup.md)
+- **Calls home to ARTEX are named.** When a device here looks up a name of the form ARTEX 0.7.3 waits at, on any server, that is now `OAST_CALLBACK`, HIGH. An address of that form sent to your web site is a MEDIUM attempt, which blocks nobody. Within ten minutes of each other, the timeline says "an attempt, then a call home". The code and the attacker's server are never kept. Lookups are checked only with DNS names turned on, which stay off by default. [#1881] · [What it sees and misses](docs/host-tripwires.md#an-address-to-call-home-at)
+- **The trap trail's hidden link stays hidden on stricter sites.** A site that refuses inline styles showed the link to everybody. New kits hide it in two ways. A kit made before January 2 needs the word `hidden` added to its link. [#1883] · [Guide](docs/trap-trail.md)
+- **One page to follow if you think someone broke in.** Save the evidence, cut off the network, find every way back in, remove them together, replace the secrets and watch for 30 days, each with its command, and what MEGALODON cannot check for you. A HIGH or CRITICAL incident shows the same steps. `megalodon drill --stories` now rehearses a break-in, a block and a return two hours later with made-up files. [#1888] · [If you think someone broke in](docs/after-a-break-in.md)
+- **An incident shows how fast a service account started programs.** With the command log on, `megalodon timeline show` gives the busiest ten minutes around an incident and the log lines to read. It is a count and not an alert: measured against real monitoring, builds and a web page, no single limit told an attack from ordinary work, so no rule was added. [#1887] · [How fast is an attack?](docs/command-log.md#how-fast-is-an-attack)
+- **Look for names published from real break-ins.** `megalodon timeline names` looks for names such as `zz4470`, and two web clients that name themselves, in recent files, accounts, startup entries, SSH key comments, the command log and web logs. They are listed in the order of their number, and it says when the times disagree. A name is a clue: it has no severity and blocks nothing. `i386` and its like stay quiet, and a name such as `i6084` is shown only beside an incident. Tested with made-up names. [#1886] · [Names published from real break-ins](docs/incident-timeline.md#names-published-from-real-break-ins)
+- **After a break-in, list which secrets to replace.** `megalodon secrets reach --account www-data`, `--service` or `--incident` lists the secrets that account could read, in the order to replace them, with what to do beyond changing each one. It includes files nobody else can read, which `secrets scan` rightly leaves out. No value is shown, and an empty list is never called safe. Tested with made-up files. [#1885] · [What to replace](docs/exposed-secrets.md#after-a-break-in-what-to-replace)
 - **See when an attacker may have come back.** An incident now says when it shares a file, program or startup entry with one from the last 30 days, or when something taken away is reported again. An address alone is called a weak link. Several new startup entries found in one check are listed together. Incidents are linked, never merged, and blocking decides as before. Tested with made-up records. [#1880] · [Did it come back](docs/incident-timeline.md#did-it-come-back)
+- **A trusted tool is trusted only with its own login.** `curl` could send your AWS keys out without a word, because every cloud tool was trusted with every cloud login. Each file now has its own readers, and `scp` or `sftp` copying an SSH key is reported too. On made-up cases, 12 of 14 such thefts are now seen, up from none, and two false alarms are gone. A tool sending its own login is still missed. [#1889] · [Who may read what](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
 - **Stopping a backup or restore never hides a new file.** Pressing Ctrl+C in the instant after the file was created could report that no file had been made. The receipt now says that an incomplete file was left. [#1878] · [Read the contract](docs/sqlite-recovery-contract.md)
 - **The required test check has room again.** The tests now run four groups at a time in the same check, which still fails if any test fails, is lost or does not run. They had grown to fill almost all of its 20 minutes. [#1878] · [Read the testing guide](CONTRIBUTING.md)
-- **Find out whether your own trap looks fake.** ARTEX 0.7.3 compares a guessed page with the rest of a site and skips it when it looks like a trap. Record your site, name your traps with `web-exposure --trap` or `--trail`, and it says which headers give one away, or which two traps share a text. It reads the recording and sends nothing. [Does your own trap look fake?](docs/web-exposure.md#does-your-own-trap-look-fake---trap)
+- **Find out whether your own trap looks fake.** ARTEX 0.7.3 compares a guessed page with the rest of a site and skips it when it looks like a trap. Record your site, name your traps with `web-exposure --trap` or `--trail`, and it says which headers give one away, or which two traps share a text. It reads the recording and sends nothing. [#1879] · [Does your own trap look fake?](docs/web-exposure.md#does-your-own-trap-look-fake---trap)
 - **Findings files from ARTEX 0.7.3 open again.** That version added four columns to its CSV, and MEGALODON refused the file. Both layouts now work. A CWE in its own column helps choose the advice, and a CVSS score is shown as what the report says, without changing the order. [#1877] · [Which files it reads](docs/artex-findings-triage.md)
 - **One picture shows the way from your network to root.** In the HUD under Findings, and on the web page of the report, a map goes from network to firewall, port, program, account and root, with the ways to close first at the top. The same facts are in a table beside it. It is drawn from saved results and opens nothing. A missing or old result is a gap with its age. Where root runs the checks, `sudo megalodon report --format html --output report.html` draws it. [#1876] · [Guide](docs/ways-in.md)
 - **The report starts with what is new since you last looked.** It lists new findings, sign-ins that did not fit, programs that started listening, new ways to root, new keys and changed firewall answers. Run `megalodon report --looked` when you have read it. Nothing else moves the mark. What is gone is "not seen again", and a check that did not run is "not checked". [#1874] · [Since you last looked](docs/security-report.md#since-you-last-looked)
@@ -57,6 +65,20 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - **More saved logins are watched on Linux.** A Firefox profile made by version 147 or later was not covered, because Firefox moved its folder and now keeps passwords in a new file. Both are watched now, and so are FileZilla, Discord, Telegram, Thunderbird, ten crypto wallet extensions and Flatpak browsers. Tested with made-up files. [#1856] · [What is watched](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
 - **A program that reads your passwords and then sends something gets its own alert.** The credential and egress watches now share what they see, also for programs you already let connect out. It saves evidence and notifies you, and never pauses or blocks anything. A response policy you already have needs one playbook added. Tested on 25 made-up cases. [#1862] · [How it works and what it misses](docs/credential-watch.md#read-then-sent)
 - **A Mac tells you whether two known Safari flaws are fixed.** **Check Safari fixes** in the Mac setup view, or `megalodon vulns mac`, reads the macOS and Safari versions and answers fix installed, fix missing or not known for the two flaws behind the d0wnp0ur attacks on iPhones. On macOS 26 and 15 the Safari version decides. It cannot tell whether the Mac was already attacked. Tested with made-up versions. `megalodon vulns check` on a Mac now sends you there instead of passing with Linux advice. [#1871] · [Check for known Safari flaws](docs/macos-install-readiness.md#check-for-known-safari-flaws)
+- **A broken ARTEX CSV file is refused with a clear reason.** A quoted field that never ends, or a field that is far too long, used to slip through or stop with a Python error. The whole file is now refused as `EXPORT_CSV_INVALID`. [#1860] · [What to do](docs/artex-findings-triage.md)
+- **The accuracy guide names the right rules.** It said that nine threat rules could be scored when 17 could. A test now keeps the list true. [#1850] · [Accuracy receipts](docs/detector-accuracy-receipts.md)
+- **Pictures for the newest security guides.** The map from your network to root, password theft, and the five firewall answers each have a picture with made-up data. The current state page now runs to January 2. [#1884] · [How they were made](assets/docs/README.md#root-access-and-password-theft-pictures)
+
+<details>
+<summary>What the combined pull requests carried</summary>
+
+- [#1849] carried [#1845], [#1846], [#1847] and [#1848].
+- [#1858] carried [#1855], [#1856] and [#1857].
+- [#1872] carried [#1864] to [#1871].
+- [#1891] carried [#1881], [#1882] and [#1884] to [#1889].
+- [#1837] merged without changing a file.
+
+</details>
 
 ## December 31, 2026 · through `8db225b0` · 2 merges
 
@@ -450,6 +472,13 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1836]: https://github.com/bartytime4life/MEGALODON/pull/1836
 [#1838]: https://github.com/bartytime4life/MEGALODON/pull/1838
 [#1839]: https://github.com/bartytime4life/MEGALODON/pull/1839
+[#1837]: https://github.com/bartytime4life/MEGALODON/pull/1837
+[#1849]: https://github.com/bartytime4life/MEGALODON/pull/1849
+[#1850]: https://github.com/bartytime4life/MEGALODON/pull/1850
+[#1858]: https://github.com/bartytime4life/MEGALODON/pull/1858
+[#1860]: https://github.com/bartytime4life/MEGALODON/pull/1860
+[#1872]: https://github.com/bartytime4life/MEGALODON/pull/1872
+[#1884]: https://github.com/bartytime4life/MEGALODON/pull/1884
 [#1843]: https://github.com/bartytime4life/MEGALODON/pull/1843
 [#1845]: https://github.com/bartytime4life/MEGALODON/pull/1845
 [#1841]: https://github.com/bartytime4life/MEGALODON/pull/1841
@@ -466,6 +495,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1847]: https://github.com/bartytime4life/MEGALODON/pull/1847
 [#1853]: https://github.com/bartytime4life/MEGALODON/pull/1853
 [#1877]: https://github.com/bartytime4life/MEGALODON/pull/1877
+[#1879]: https://github.com/bartytime4life/MEGALODON/pull/1879
 [#1876]: https://github.com/bartytime4life/MEGALODON/pull/1876
 [#1874]: https://github.com/bartytime4life/MEGALODON/pull/1874
 [#1863]: https://github.com/bartytime4life/MEGALODON/pull/1863
@@ -483,4 +513,13 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1870]: https://github.com/bartytime4life/MEGALODON/pull/1870
 [#1871]: https://github.com/bartytime4life/MEGALODON/pull/1871
 [#1880]: https://github.com/bartytime4life/MEGALODON/pull/1880
+[#1885]: https://github.com/bartytime4life/MEGALODON/pull/1885
+[#1886]: https://github.com/bartytime4life/MEGALODON/pull/1886
+[#1887]: https://github.com/bartytime4life/MEGALODON/pull/1887
+[#1888]: https://github.com/bartytime4life/MEGALODON/pull/1888
+[#1889]: https://github.com/bartytime4life/MEGALODON/pull/1889
 [#1878]: https://github.com/bartytime4life/MEGALODON/pull/1878
+[#1881]: https://github.com/bartytime4life/MEGALODON/pull/1881
+[#1882]: https://github.com/bartytime4life/MEGALODON/pull/1882
+[#1883]: https://github.com/bartytime4life/MEGALODON/pull/1883
+[#1891]: https://github.com/bartytime4life/MEGALODON/pull/1891

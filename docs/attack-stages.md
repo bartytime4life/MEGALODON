@@ -97,6 +97,9 @@ machine's settings.
 - **You can look like a break-in.** Several wrong passwords, a sign-in, and
   something HIGH within the hour from the same address or account raises
   `BREAKOUT`. Check whether it was you.
+- An address to call home at, sent to your web server, and a lookup of such a name
+  from here within ten minutes are said on both incidents, as "an attempt, then a
+  call home". The two are not joined, and the codes are not compared.
 - A later step of MEDIUM severity is shown as the furthest stage and raises no
   `BREAKOUT`: updates and new software cause many of those.
 - An attack slower than an hour between its steps raises none, and neither does

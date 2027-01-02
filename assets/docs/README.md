@@ -4,6 +4,22 @@
 
 The [December 29 inventory](visual-provenance-20261229.json) is the current list of PNG and GIF files. Five December 22 workspace pictures left the tree to make room for newer files. Nothing was lost: their records and digests are in the inventory under `archived`, in the [December 27 inventory](visual-provenance-20261227-storage.json) and in the [table below](#december-22-workspace-captures). Commit [`e25f95d4`](https://github.com/bartytime4life/MEGALODON/tree/e25f95d4a194dfec7a2a0bf4b2381c790e51b34c/assets/docs) still holds the exact bytes. Smaller, newer views of the same five screens are in [fieldbook](fieldbook/). Wiki pages link the old pictures by commit, so they still open.
 
+## Root access and password theft pictures
+
+Made on January 2, 2027 from source [`b381abe6`](https://github.com/bartytime4life/MEGALODON/commit/b381abe655ea167732de3350bd4777015833586c). Nothing here is a result from a real computer.
+
+- **The map from your network to root (`hud-ways-in`, JPG).** The real HUD panel, drawn by MEGALODON's own code from made-up check results. Taken by the `panels` step of `tools/capture_workspace.py`, as an ordinary Linux user with an empty home folder. The yellow strip was added to the picture. The notice for a waiting guardian request, which floats over the corner, was hidden.
+- **Diagrams (SVG).** Drawn by `PYTHONPATH=. python tools/render_feature_guide.py`, which reads the time limit and the five answers from the code.
+
+| File | Size | SHA-256 |
+| --- | --- | --- |
+| [firewall-answers-narrow.svg](features/firewall-answers-narrow.svg) | 600 × 1537 | `38dc21def990328e9237e9b20a4950a81e8989f49f9c9129a3aba3a5df502d05` |
+| [firewall-answers.svg](features/firewall-answers.svg) | 1200 × 608 | `3da4e83dccfcd242ffc7992cfe62295d9d6bb4d70aa76ed31aec9e56bfa7f8e4` |
+| [hud-ways-in-narrow.jpg](features/hud-ways-in-narrow.jpg) | 820 × 2088 | `f10d9b585e3ada153cdd8833138f88759e36ee4a4abd519fb3dbab70e78e5c05` |
+| [hud-ways-in.jpg](features/hud-ways-in.jpg) | 1766 × 1337 | `40a0dab0be1c06981c9c3907932669f8dc861a9075495a75848437b1cbff1a51` |
+| [password-theft-narrow.svg](features/password-theft-narrow.svg) | 600 × 1502 | `e01abfb159f8087bceada42be2520b6a51a48f833d426b16d3ce512262edb272` |
+| [password-theft.svg](features/password-theft.svg) | 1200 × 584 | `423987b192c87501207e774161283cf357141ceb29c2773e5b8f93951234273f` |
+
 ## New feature pictures
 
 Made on December 29, 2026 from source [`3cf3ba68`](https://github.com/bartytime4life/MEGALODON/commit/3cf3ba68a061ec0074ac45e69cd19c3634d6d1bc). Nothing here is a result from a real computer.
@@ -119,8 +135,8 @@ Made on December 23, 2026 for the front page, the [client guides](../../docs/how
 | --- | --- | --- |
 | [app-suite-narrow.svg](client/app-suite-narrow.svg) | 600 × 1996 | `dab4e4c458d56b3ca457fe94f09c87c7cd7a28c0074a216bd5c28e78b08ed327` |
 | [app-suite.svg](client/app-suite.svg) | 1200 × 689 | `37233c9d45326635466ac637a4a183040031789a56bbf7651cb0fc5339068f30` |
-| [commands-narrow.svg](client/commands-narrow.svg) | 600 × 2265 | `ad6216f9230e98c20807d9696c37a1b9a042017533414d1a4dfdec55e73d8e6b` |
-| [commands.svg](client/commands.svg) | 1200 × 985 | `00125235ca91db7b746e17f6b6d15ceb8ff432fb786b4e1c967b26f8d104edf0` |
+| [commands-narrow.svg](client/commands-narrow.svg) | 600 × 2265 | `2875c1219e6b578f1adae1397a9c894cb1012f7b54eee84723309f965bafa581` |
+| [commands.svg](client/commands.svg) | 1200 × 985 | `e132be475c032d1c7e18f40b078412987cae2eb4b91473103b290b4cbc6accc6` |
 | [day-of-checks-narrow.svg](client/day-of-checks-narrow.svg) | 600 × 1445 | `c6ad51b76a034bd1d1b7db99b882239336439226ec516b658d0f5373737d3bb3` |
 | [day-of-checks.svg](client/day-of-checks.svg) | 1200 × 756 | `b3c8cb3beb1482a4551a1c1cab0ac1a2468f934a7f7a4061bc2e81fc91cd5242` |
 | [hard-cases-narrow.svg](client/hard-cases-narrow.svg) | 600 × 1196 | `cc03fa4a4d44447260d0f2e45b5df5e25d02d65b80731a6380ad2be41760dc17` |

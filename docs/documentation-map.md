@@ -1,6 +1,6 @@
 # Complete documentation catalog
 
-**Current catalog** · The tables below list **376 distinct Markdown paths**, 318 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
+**Current catalog** · The tables below list **378 distinct Markdown paths**, 319 of them under `docs/`, including the [ABYSS offline comparison pilot](abyss.md). Earlier inventories describe their dated revisions.
 
 [Find your build](current-state.md#which-build-am-i-reading) · [Browse by task](README.md) · [Browse the Wiki](wiki/README.md) · [Check a historical result](wiki/evidence-index.md)
 
@@ -373,6 +373,7 @@ or source basis.
 | [Process memory: fileless code, found and saved](memory-capture.md) | `docs/memory-capture.md` |
 | [Fleet view: every machine's heartbeats and alerts in one place](fleet.md) | `docs/fleet.md` |
 | [Stage 0 evidence, December 28](stage0-evidence-20261228.md) | `docs/stage0-evidence-20261228.md` |
+| [Stage 0 evidence, December 29](stage0-evidence-20261229.md) | `docs/stage0-evidence-20261229.md` |
 | [Design: a brake for floods](plans/limit-service.md) | `docs/plans/limit-service.md` |
 | [Enforcement: carrying out allowed decisions, with undo](enforcement.md) | `docs/enforcement.md` |
 | [Guardian advice](guardian-advice.md) | `docs/guardian-advice.md` |
@@ -388,9 +389,11 @@ or source basis.
 | [Package inventory: what is installed, as CycloneDX](package-inventory.md) | `docs/package-inventory.md` |
 | [MISP's Dec 2026 security fixes, checked against the HUD](misp-security-fixes-review.md) | `docs/misp-security-fixes-review.md` |
 | [Text an attacker writes into the evidence: parsers reviewed](attacker-written-fields-review.md) | `docs/attacker-written-fields-review.md` |
+| [One checkup, one page to send](checkup.md) | `docs/checkup.md` |
 | [Who can become root](root-access.md) | `docs/root-access.md` |
 | [Is a firewall in front of it](firewall-view.md) | `docs/firewall-view.md` |
 | [Firewall cases and what really connected](../tests/fixtures/firewall_view/README.md) | `tests/fixtures/firewall_view/README.md` |
+| [Made-up check results for the checkup](../tests/fixtures/checkup/README.md) | `tests/fixtures/checkup/README.md` |
 | [Made-up computers for the root access check](../tests/fixtures/root_access/README.md) | `tests/fixtures/root_access/README.md` |
 | [From your network to root](ways-in.md) | `docs/ways-in.md` |
 | [Made-up results for the map from your network to root](../tests/fixtures/ways_in/README.md) | `tests/fixtures/ways_in/README.md` |

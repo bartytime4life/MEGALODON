@@ -20,6 +20,7 @@ The core runs without an account, a cloud service or an AI model. You decide wha
 | If you want to… | Start here |
 | --- | --- |
 | Understand an alert at home | [Walk through the five screens](docs/wiki/visual-tour.md#read-one-session-five-ways) |
+| See how somebody on your network could become root | [Look at the map](docs/ways-in.md) (newer than the setup version) |
 | Investigate high CPU or memory | [Try synthetic diagnostics or measure one process over time](docs/workstation-validation.md#measure-one-process-over-time) |
 | Compare reports for a team | [Evaluate coverage and cost](docs/performance-lab.md) |
 | Practice without installing anything | [Solve six cases](docs/wiki/decision-lab.md) |
