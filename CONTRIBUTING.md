@@ -233,6 +233,14 @@ repository configuration still load; the repository's `-q` option is preserved.
 Both invocations add `-ra` so nonpassing outcomes, including skip reasons, appear
 in the terminal summary instead of an unidentified skipped-test count.
 
+The Python 3.11 run, which is the required check `test`, uses
+`python tools/run_tests_in_parts.py`. It runs the same tests in groups, one
+group per processor and at most four at a time, with the same plugin policy and
+`-ra`. It fails if a test fails, if a group is stopped, or if any file runs a
+different number of tests than `pytest --collect-only` lists for it. The
+extracted-source run still goes through the tests one after another. Use the
+same command locally when you want the whole suite sooner.
+
 From the repository root, after explicitly preparing your development environment,
 the equivalent test-launch policy is:
 
