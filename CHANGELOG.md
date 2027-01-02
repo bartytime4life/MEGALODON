@@ -20,6 +20,8 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 ## Newer than the cutoff
 
 - **See when an attacker may have come back.** An incident now says when it shares a file, program or startup entry with one from the last 30 days, or when something taken away is reported again. An address alone is called a weak link. Several new startup entries found in one check are listed together. Incidents are linked, never merged, and blocking decides as before. Tested with made-up records. [#1880] · [Did it come back](docs/incident-timeline.md#did-it-come-back)
+- **Stopping a backup or restore never hides a new file.** Pressing Ctrl+C in the instant after the file was created could report that no file had been made. The receipt now says that an incomplete file was left. [#1878] · [Read the contract](docs/sqlite-recovery-contract.md)
+- **The required test check has room again.** The tests now run four groups at a time in the same check, which still fails if any test fails, is lost or does not run. They had grown to fill almost all of its 20 minutes. [#1878] · [Read the testing guide](CONTRIBUTING.md)
 - **Find out whether your own trap looks fake.** ARTEX 0.7.3 compares a guessed page with the rest of a site and skips it when it looks like a trap. Record your site, name your traps with `web-exposure --trap` or `--trail`, and it says which headers give one away, or which two traps share a text. It reads the recording and sends nothing. [Does your own trap look fake?](docs/web-exposure.md#does-your-own-trap-look-fake---trap)
 - **Findings files from ARTEX 0.7.3 open again.** That version added four columns to its CSV, and MEGALODON refused the file. Both layouts now work. A CWE in its own column helps choose the advice, and a CVSS score is shown as what the report says, without changing the order. [#1877] · [Which files it reads](docs/artex-findings-triage.md)
 - **One picture shows the way from your network to root.** In the HUD under Findings, and on the web page of the report, a map goes from network to firewall, port, program, account and root, with the ways to close first at the top. The same facts are in a table beside it. It is drawn from saved results and opens nothing. A missing or old result is a gap with its age. Where root runs the checks, `sudo megalodon report --format html --output report.html` draws it. [#1876] · [Guide](docs/ways-in.md)
@@ -481,3 +483,4 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1870]: https://github.com/bartytime4life/MEGALODON/pull/1870
 [#1871]: https://github.com/bartytime4life/MEGALODON/pull/1871
 [#1880]: https://github.com/bartytime4life/MEGALODON/pull/1880
+[#1878]: https://github.com/bartytime4life/MEGALODON/pull/1878
