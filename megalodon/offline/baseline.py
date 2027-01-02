@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import os
 
-from .common import Limits, OfflineError, open_input
+from .common import MAX_BASELINE_BYTES, Limits, OfflineError, ZeekLimits, open_input
 from .zeek import json_object
 
 BASELINE_SCHEMA = 'offline-baseline-v1'
@@ -62,7 +62,7 @@ def validate_baseline(value: object) -> Baseline:
             type(value['adapter']) is not str or value['adapter'] not in SOURCE_KINDS or
             value['record_kind'] != SOURCE_KINDS[value['adapter']]):
         raise OfflineError('INCOMPATIBLE_BASELINE')
-    size = _uint(value['record_count'], 10_000)
+    size = _uint(value['record_count'], (Limits if value['record_kind'] == 'packet' else ZeekLimits)().records)
     total_bytes = _uint(value['total_bytes'], size * (2**41 - 2))
     protocols = {}
     for item in _items(value['protocols'], {'protocol', 'count'}, len(PROTOCOLS)):
@@ -131,7 +131,7 @@ def validate_baseline(value: object) -> Baseline:
 
 def read_reference(root: str, relative: str, limits: Limits) -> dict:
     """Read one existing bounded baseline; never write or hash input bytes."""
-    bounded = replace(limits, input_bytes=min(limits.input_bytes, 1024 * 1024))
+    bounded = replace(limits, input_bytes=min(limits.input_bytes, MAX_BASELINE_BYTES))
     data = bytearray()
     with open_input(root, relative, bounded) as (fd, _):
         while True:

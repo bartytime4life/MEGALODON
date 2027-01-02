@@ -6,6 +6,7 @@ from collections import Counter, defaultdict, deque
 from datetime import datetime
 import ipaddress
 from statistics import median_low
+from typing import Iterator
 
 from .common import Batch, FlowRecord, OfflineError
 from .baseline import BASELINE_SCHEMA, validate_baseline
@@ -18,6 +19,7 @@ MAX_PROVENANCE_RECORDS = 20_000
 MAX_ROLLING_BURST_RECORDS = 20_000
 BURST_WINDOW_US = 60_000_000
 BURST_RECORDS = 20
+BURST_PAUSE_MINUTES = 10  # Busy minutes of one computer with fewer quiet ones between them are one finding.
 
 
 def _rolling_burst_windows(groups, timing_provenance):
@@ -57,8 +59,6 @@ def _fanout_windows(batch: Batch, interval: tuple[datetime, datetime] | None):
     """
     if batch.kind != 'flow':
         return
-    if len(batch.records) > MAX_FANOUT_RECORDS:
-        raise OfflineError('FANOUT_RECORD_LIMIT')
     groups = defaultdict(list)
     relative = offsets(batch)
     for index, (record, offset) in enumerate(zip(batch.records, relative, strict=True)):
@@ -161,13 +161,64 @@ def candidates(batch: Batch, reference: dict | None = None, *,
         raise OfflineError('ROLLING_BURST_RECORD_LIMIT')
     if timing_provenance and len(batch.records) > MAX_PROVENANCE_RECORDS:
         raise OfflineError('TIMING_PROVENANCE_RECORD_LIMIT')
+    if batch.kind == 'flow' and len(batch.records) > MAX_FANOUT_RECORDS:
+        raise OfflineError('FANOUT_RECORD_LIMIT')
     result = []
-    labels = host_labels(batch)
-    def add(rule: str, evidence: dict) -> None:
+    for candidate in _findings(batch, reference, fanout_interval=fanout_interval,
+                               timing_provenance=timing_provenance, rolling_bursts=rolling_bursts):
         if len(result) >= MAX_CANDIDATES:
             raise OfflineError('CANDIDATE_LIMIT')
-        result.append({'rule': rule, 'status': 'candidate', 'record_kind': batch.kind,
-                       'action_status': 'not_attempted', 'evidence': evidence})
+        result.append(candidate)
+    return result
+
+
+def _joined_bursts(bursts: Counter) -> Iterator[tuple[str, dict]]:
+    """Busy minutes of one source, joined over short pauses. `records` counts the busy minutes only."""
+    runs = []
+    for (source, minute), count in sorted(bursts.items()):
+        if count < BURST_RECORDS:
+            continue
+        if runs and runs[-1][0] == source and minute - runs[-1][2] <= BURST_PAUSE_MINUTES:
+            runs[-1][2:] = [minute, runs[-1][3] + 1, runs[-1][4] + count]
+        else:
+            runs.append([source, minute, minute, 1, count])
+    for source, first, last, busy, count in runs:
+        joined = {'last_relative_minute': last, 'busy_minutes': busy} if busy > 1 else {}
+        yield source, {'relative_minute': first, **joined, 'records': count}
+
+
+def day_findings(batch: Batch, reference: dict | None = None) -> tuple[list[dict], dict[str, int]]:
+    """Findings for a saved Zeek run, and how many were left out of each rule.
+
+    Too many findings never throw the day away. Each rule then keeps an equal share of the 256 places, a rule that
+    needs fewer gives the rest to the others, and within a rule the findings with the most records stay.
+    """
+    found = list(_findings(batch, reference, join_bursts=True))
+    if len(found) <= MAX_CANDIDATES:
+        return found, {}
+    def strength(index: int) -> int:
+        evidence = found[index]['evidence']
+        return evidence.get('records') or evidence.get('unique_observations') or evidence['distinct_destinations']
+    queues = {}
+    for index, item in enumerate(found):
+        queues.setdefault(item['rule'], []).append(index)
+    for rule, indexes in queues.items():
+        queues[rule] = deque(sorted(indexes, key=lambda index: (-strength(index), index)))
+    kept = set()
+    while len(kept) < MAX_CANDIDATES:
+        for queue in queues.values():
+            if queue and len(kept) < MAX_CANDIDATES:
+                kept.add(queue.popleft())
+    return [found[index] for index in sorted(kept)], {rule: len(queue) for rule, queue in sorted(queues.items()) if queue}
+
+
+def _findings(batch: Batch, reference: dict | None = None, *,
+              fanout_interval: tuple[datetime, datetime] | None = None, timing_provenance: bool = False,
+              rolling_bursts: bool = False, join_bursts: bool = False) -> Iterator[dict]:
+    labels = host_labels(batch)
+    def add(rule: str, evidence: dict) -> dict:
+        return {'rule': rule, 'status': 'candidate', 'record_kind': batch.kind,
+                'action_status': 'not_attempted', 'evidence': evidence}
 
     if reference is not None:
         known = validate_reference(reference, batch)
@@ -175,7 +226,7 @@ def candidates(batch: Batch, reference: dict | None = None, *,
                         if r.protocol in {'TCP', 'UDP'} and r.dst_port is not None)
         for (protocol, port), count in sorted(ports.items()):
             if (protocol, port) not in known:
-                add('NEW_DESTINATION_PORT', {'protocol': protocol, 'port': port, 'records': count})
+                yield add('NEW_DESTINATION_PORT', {'protocol': protocol, 'port': port, 'records': count})
     groups = defaultdict(dict)
     bursts = Counter()
     burst_refs = defaultdict(list)
@@ -200,22 +251,24 @@ def candidates(batch: Batch, reference: dict | None = None, *,
         mid = median_low(intervals)
         spread = max(intervals) - min(intervals)
         if 1_000_000 <= mid <= 3_600_000_000 and spread <= mid // 20:
-            add('REGULAR_INTERVAL', {'src': labels[src], 'dst': labels[dst],
+            yield add('REGULAR_INTERVAL', {'src': labels[src], 'dst': labels[dst],
                                     'protocol': protocol, 'port': port,
                                     'unique_observations': len(ordered), 'median_interval_us': mid,
                                     'interval_spread_us': spread,
                                     **({'record_numbers': [times[t] for t in ordered]} if timing_provenance else {})})
     if rolling_bursts:
         for src, evidence in _rolling_burst_windows(rolling, timing_provenance):
-            add('PORT_53_BURST', {'src': labels[src], **evidence})
+            yield add('PORT_53_BURST', {'src': labels[src], **evidence})
+    elif join_bursts:
+        for src, evidence in _joined_bursts(bursts):
+            yield add('PORT_53_BURST', {'src': labels[src], **evidence})
     else:
         for (src, minute), count in sorted(bursts.items()):
             if count >= 20:
-                add('PORT_53_BURST', {'src': labels[src], 'relative_minute': minute, 'records': count,
+                yield add('PORT_53_BURST', {'src': labels[src], 'relative_minute': minute, 'records': count,
                                     **({'record_numbers': burst_refs[(src, minute)]} if timing_provenance else {})})
     for (src, protocol, port), evidence in _fanout_windows(batch, fanout_interval):
-        add('HOST_FANOUT', {'src': labels[src], 'protocol': protocol, 'port': port, **evidence})
-    return result
+        yield add('HOST_FANOUT', {'src': labels[src], 'protocol': protocol, 'port': port, **evidence})
 
 
 def redacted_records(batch: Batch) -> list[dict]:

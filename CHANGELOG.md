@@ -21,6 +21,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 131 ch
 
 - **The setup commands install the January 2 source.** They used to install the source from December 31. New installs now get every change on this page above "Earlier work", with the checkup, the list of who can become root and the map. It is still a source version, not a release. [#1895] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin)
 - **Asking for findings twice in a row works.** The app answered a read a moment before it noted that the read was finished. A very quick second request could be told that one was still running. It now notes it first. [#1895] · [How the dashboard runs](docs/dashboard-operations.md)
+- **A whole day of Zeek logs fits in one import.** It now takes up to 100,000 flows instead of 10,000, reads zipped files and several files at once, and names the stretches that no file covers. A computer that looks up names all day is one finding, and too many findings no longer throw the day away: it keeps a selection and says how many it left out. It still looks for a few simple patterns, not the 32 detection rules. Tested with made-up days only. [#1890] · [A whole day of Zeek logs](docs/offline-analysis.md#a-whole-day-of-zeek-logs)
 
 ## January 2, 2027 · through `1893b45e` · 9 merges
 
@@ -564,6 +565,7 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1888]: https://github.com/bartytime4life/MEGALODON/pull/1888
 [#1889]: https://github.com/bartytime4life/MEGALODON/pull/1889
 [#1878]: https://github.com/bartytime4life/MEGALODON/pull/1878
+[#1890]: https://github.com/bartytime4life/MEGALODON/pull/1890
 [#1881]: https://github.com/bartytime4life/MEGALODON/pull/1881
 [#1882]: https://github.com/bartytime4life/MEGALODON/pull/1882
 [#1883]: https://github.com/bartytime4life/MEGALODON/pull/1883
