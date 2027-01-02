@@ -46,6 +46,57 @@ With `--alert`, findings also go to the
 runs the check daily at 04:23, and the [response engine](response-engine.md)
 reads it on every pass.
 
+## After a break-in: what to replace
+
+`scan` answers "what can other people read?". After a break-in the question is
+another one. A web server's own key file, closed to everybody else, is lost
+with the web server, and `scan` is right to say nothing about it.
+
+```bash
+sudo megalodon secrets reach --account www-data
+```
+
+```bash
+sudo megalodon secrets reach --service myapp.service
+```
+
+```bash
+sudo megalodon secrets reach --incident 3f9a1c
+```
+
+Each lists the secrets that account could read: the kind of secret or the name
+of the setting, the file, and why the account can read it. A value, its length
+or a fingerprint is never shown. The commands read only. They change nothing
+and save nothing.
+
+| Replace in this order | Beyond changing it |
+| --- | --- |
+| Cloud and code-hosting keys | Turning a key off may not end sessions and temporary access made with it. Revoke those too, then read the provider's own log |
+| Sign-in and signing keys | Remove the old public key everywhere it is accepted. Revoke a certificate whose key is listed |
+| AI service keys | Look at the usage and the bill |
+| Databases and passwords in addresses | End the connections that are open, and look for accounts you did not add |
+| Everything else | Replace it where it was issued, and end any session made with it |
+
+Make the new ones on another, clean computer. Otherwise whoever is still there
+reads the new ones too.
+
+* `--service` takes the account, groups and folder from the service's systemd
+  unit, and adds the files systemd reads for it (`EnvironmentFile=`,
+  `LoadCredential=`), which its account often cannot open itself. nginx and
+  Apache start as root and work as another account: ask for that one.
+* `--incident` uses the accounts an incident names and the account its service
+  runs as now. When there is none it says so and asks for `--account`.
+* `--path` searches a folder of your choice instead of the default ones.
+* In a program's source, only a quoted value with letters and digits counts as
+  a setting, because `token = next_token` is not a secret.
+
+**An empty list does not mean nothing was stolen.** It cannot see keys in a
+running program's memory, formats it does not know, folders of installed code
+and history such as `.git`, or other computers this one can sign in to, and it
+cannot tell whether anything was read. If the account could become root
+([`megalodon access check`](root-access.md)), every secret on the computer is
+lost.
+
 ## Secret values never leave the file
 
 A report names the kind of secret, where it is, its length, and who can read

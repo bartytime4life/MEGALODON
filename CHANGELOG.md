@@ -19,6 +19,7 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 
 ## Newer than the cutoff
 
+- **After a break-in, list which secrets to replace.** `megalodon secrets reach --account www-data`, `--service` or `--incident` lists the secrets that account could read, in the order to replace them, with what to do beyond changing each one. It includes files nobody else can read, which `secrets scan` rightly leaves out. No value is shown, and an empty list is never called safe. Tested with made-up files. [#1885] · [What to replace](docs/exposed-secrets.md#after-a-break-in-what-to-replace)
 - **See when an attacker may have come back.** An incident now says when it shares a file, program or startup entry with one from the last 30 days, or when something taken away is reported again. An address alone is called a weak link. Several new startup entries found in one check are listed together. Incidents are linked, never merged, and blocking decides as before. Tested with made-up records. [#1880] · [Did it come back](docs/incident-timeline.md#did-it-come-back)
 - **Stopping a backup or restore never hides a new file.** Pressing Ctrl+C in the instant after the file was created could report that no file had been made. The receipt now says that an incomplete file was left. [#1878] · [Read the contract](docs/sqlite-recovery-contract.md)
 - **The required test check has room again.** The tests now run four groups at a time in the same check, which still fails if any test fails, is lost or does not run. They had grown to fill almost all of its 20 minutes. [#1878] · [Read the testing guide](CONTRIBUTING.md)
@@ -483,4 +484,5 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1870]: https://github.com/bartytime4life/MEGALODON/pull/1870
 [#1871]: https://github.com/bartytime4life/MEGALODON/pull/1871
 [#1880]: https://github.com/bartytime4life/MEGALODON/pull/1880
+[#1885]: https://github.com/bartytime4life/MEGALODON/pull/1885
 [#1878]: https://github.com/bartytime4life/MEGALODON/pull/1878

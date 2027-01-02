@@ -637,6 +637,16 @@ def build_parser() -> argparse.ArgumentParser:
             command.add_argument("--config", type=Path,
                                  help="settings file for --alert (default ~/.config/megalodon/settings.toml)")
 
+    command = secrets_sub.add_parser("reach", help="after a break-in, list the secrets an account, a service or an "
+                                                   "incident's account could read, in the order to replace them")
+    chosen = command.add_mutually_exclusive_group(required=True)
+    chosen.add_argument("--account", help="the account, such as www-data, or its number")
+    chosen.add_argument("--service", help="a systemd service, such as myapp.service: its account and the files it is given")
+    chosen.add_argument("--incident", help="an incident ID from `megalodon timeline list`")
+    command.add_argument("--path", action="append", default=None,
+                         help="search this folder instead of the default ones (repeatable)")
+    command.add_argument("--format", choices=("text", "json"), default="text")
+
     report = sub.add_parser(
         "report", help="one security report for this machine in plain language: every check's latest result, "
                        "incidents, how the protection is set up, and your choices for each finding")
@@ -3226,6 +3236,16 @@ def _secrets(args: argparse.Namespace) -> int:
             print(f"megalodon: --path {folder} is not a folder (a link is not followed: name the folder it "
                   "points to)", file=sys.stderr)
             return 2
+    if args.secrets_command == "reach":
+        from . import response_engine, secret_reach, timeline
+        try:
+            result = secret_reach.reach(account=args.account, service=args.service, incident=args.incident, search=search)
+        except (secret_reach.ReachError, timeline.TimelineError, response_engine.ResponseError, OSError) as exc:
+            print(f"megalodon: {exc}", file=sys.stderr)
+            return 2
+        sys.stdout.write(json.dumps(result, indent=2, sort_keys=True) + "\n" if args.format == "json"
+                         else secret_reach.text(result))
+        return 0
     try:
         if args.secrets_command == "scan":
             findings, gaps = sc.scan(search=search)
