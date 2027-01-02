@@ -154,8 +154,9 @@ def _tsv_value(value: str, field: str) -> object:
     return value
 
 
-def _tsv_rows(stream, limits: Limits, *, ordinary: bool = False, already: int = 0) -> tuple[FlowRecord | LeftOut, ...]:
-    """Every row in order, with the flows the ordinary import leaves out."""
+def _tsv_rows(stream, limits: Limits, *, ordinary: bool = False, already: int = 0,
+              uids: list | None = None) -> tuple[FlowRecord | LeftOut, ...]:
+    """Every row in order, with the flows the ordinary import leaves out. `uids` collects Zeek's own name for each."""
     headers: dict[str, list[str]] = {}
     records = []
     closed = False
@@ -198,8 +199,10 @@ def _tsv_rows(stream, limits: Limits, *, ordinary: bool = False, already: int = 
         fields = headers['fields']
         if len(values) != len(fields):
             raise OfflineError('ZEEK_COLUMN_MISMATCH')
-        records.append(parse_flow({key: _tsv_value(value, key) for key, value in zip(fields, values, strict=True)},
-                                  ordinary=ordinary))
+        data = {key: _tsv_value(value, key) for key, value in zip(fields, values, strict=True)}
+        records.append(parse_flow(data, ordinary=ordinary))
+        if uids is not None:
+            uids.append(data.get('uid'))
     if not closed or not {*fixed, 'fields', 'types'} <= headers.keys():
         raise OfflineError('INCOMPLETE_ZEEK_LOG')
     return tuple(records)
@@ -238,27 +241,32 @@ def replay(root: str, relative: str | list[str], *, format: str, producer_versio
     if not 1 <= len(names) <= MAX_FILES:
         raise OfflineError('INPUT_FILE_LIMIT')
     budget, files, size, compressed, scanned = LineBudget(limits), [], 0, 0, 0
+    named = []  # Each file's flows with their Zeek names, so that two alike are not taken for one given twice.
     for name in names:
         with open_input(root, name, limits) as (fd, file_size):
             packed = os.pread(fd, 2, 0) == b'\x1f\x8b'
             size, compressed = size + file_size, compressed + packed
             if size > limits.input_bytes:
                 raise OfflineError('INPUT_SIZE_LIMIT')
-            stream = lines(fd, limits, budget, packed=packed)
+            stream, uids = lines(fd, limits, budget, packed=packed), []
             if format == 'tsv':
-                rows = _tsv_rows(stream, limits, ordinary=True, already=scanned)
+                rows = _tsv_rows(stream, limits, ordinary=True, already=scanned, uids=uids)
             else:
                 rows = []
                 for text in stream:
                     if scanned + len(rows) >= limits.records:
                         raise OfflineError('RECORD_LIMIT')
-                    rows.append(parse_flow(json_object(text), ordinary=True))
+                    data = json_object(text)
+                    rows.append(parse_flow(data, ordinary=True))
+                    uids.append(data.get('uid'))
         scanned += len(rows)
         files.append(tuple(rows))
+        if len(names) > 1:
+            named.append(set(zip(uids, rows, strict=True)))
     records = [row for rows in files for row in rows if type(row) is not LeftOut]
     about = None
     if len(files) > 1:
-        if sum(len(set(rows)) for rows in files) != len({row for rows in files for row in rows}):
+        if sum(map(len, named)) != len(set().union(*named)):
             raise OfflineError('DUPLICATE_INPUT_FLOWS')
         records.sort(key=lambda record: record.observed_at)
     if len(files) > 1 or compressed:

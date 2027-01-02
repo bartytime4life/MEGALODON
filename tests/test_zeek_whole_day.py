@@ -173,6 +173,14 @@ def test_a_damaged_compressed_file_refuses_the_run(run, damage, code):
     refused(run({"conn.log.gz": damage(gzip.compress(days.as_json(days.spread(200))))}), code)
 
 
+@BOTH
+def test_two_flows_alike_but_named_differently_by_zeek_are_not_one_given_twice(run, form):
+    flow = next(iter(days.spread(200)))
+    write = {"json": days.as_json, "tsv": days.as_tsv}[form]
+    code, _, record = run({"a.log": write([flow]), "b.log": write([{**flow, "uid": "Cother"}])}, form)
+    assert (code, record["accepted_records"]) == (0, 2)
+
+
 def test_the_same_flows_twice_refuse_the_run(run):
     rows = list(days.spread(200))
     raw = days.as_json(rows)
