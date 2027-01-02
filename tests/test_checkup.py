@@ -154,15 +154,72 @@ def test_what_the_administrator_part_did_not_do_is_said_and_tried_without_it(mon
     assert checkup.REASONS[why] in checkup.page(records, now=NOW)
 
 
-def test_a_copy_that_another_account_could_change_is_never_run_with_sudo(tmp_path, monkeypatch):
-    def no(*args, **kwargs):
-        raise AssertionError("sudo was run")
-    monkeypatch.setattr(checkup.subprocess, "run", no)
-    copy = tmp_path / "megalodon"
+@pytest.fixture
+def root_copy(tmp_path, monkeypatch):
+    """A made-up administrator copy. This account stands in for root, and the sudo that is asked is recorded."""
+    from megalodon import schedule
+    asked = []
+
+    def sudo(command, *, stdout, **_):
+        asked.append(command)
+        stdout.write(json.dumps({"records": [checkup.summarize("doors", outcome(CASES[0]))]}).encode())
+        return checkup.subprocess.CompletedProcess(command, 0)
+    monkeypatch.setattr(schedule, "TRUSTED", frozenset({0, os.getuid(), os.getgid()}))
+    monkeypatch.setattr(checkup, "ROOT_PYTHON", "/bin/sh")
+    monkeypatch.setattr(checkup, "_system_folders", lambda: [str(tmp_path / "system")])
+    monkeypatch.setattr(checkup.subprocess, "run", sudo)
+    for name in ("system", "opt/megalodon"):
+        (tmp_path / name).mkdir(parents=True)
+    (tmp_path / "opt/megalodon/cli.py").write_text("")
+    copy = tmp_path / "launcher"
+    copy.write_text(f"#!/bin/sh\nexec /usr/bin/env PYTHONPATH={tmp_path}/opt /usr/bin/python3 -s -P -m megalodon "
+                    '"$@"\n')
+    for path in (tmp_path, *tmp_path.rglob("*")):
+        path.chmod(0o755)
+    return copy, asked
+
+
+def test_sudo_runs_a_copy_that_only_root_can_change(root_copy):
+    copy, asked = root_copy
+    records, why = checkup._administrator(copy)
+    assert why is None and records[0]["check"] == "doors"
+    assert [command[1:] for command in asked] == [["--", copy, "checkup", "--administrator-part"]]
+
+
+@pytest.mark.parametrize("name", ["launcher", "opt", "opt/megalodon", "opt/megalodon/cli.py", "system"])
+def test_sudo_is_never_asked_when_another_account_could_change_what_it_runs(root_copy, tmp_path, name):
+    copy, asked = root_copy
+    (tmp_path / name).chmod(0o777)
+    assert checkup._administrator(copy) == ([], "copy") and not asked
+
+
+def test_sudo_is_never_asked_to_run_what_cannot_be_judged(root_copy, tmp_path):
+    copy, asked = root_copy
+    written = copy.read_text()
+    (tmp_path / "loose").mkdir()
+    (tmp_path / "loose").chmod(0o777)
+    for text in ("#!/bin/sh\n", written + "/tmp/more\n", written.replace("-s -P ", "-s "),
+                 written.replace("/opt ", "/opt:/tmp "), written.replace("/opt ", "/gone ")):
+        copy.write_text(text)
+        assert checkup._administrator(copy) == ([], "copy")
+    copy.write_text(written)
+    (tmp_path / "opt/json").symlink_to(tmp_path / "loose")
     assert checkup._administrator(copy) == ([], "copy")
-    copy.write_text("#!/bin/sh\n")
-    copy.chmod(0o777)
-    assert checkup._administrator(copy) == ([], "copy")
+    assert checkup._administrator(tmp_path / "missing") == ([], "copy")
+    assert not asked
+
+
+@pytest.mark.skipif(not os.path.exists(checkup.ROOT_PYTHON), reason="no system Python here")
+def test_the_system_python_says_where_it_loads_code_from():
+    assert any(os.path.exists(os.path.join(folder, "os.py")) for folder in checkup._system_folders())
+
+
+def test_the_launcher_in_the_install_guide_is_the_one_that_is_understood():
+    guide = (Path(__file__).parents[1] / "INSTALL.md").read_text(encoding="utf-8")
+    line = next(line for line in guide.splitlines() if "sudo tee /usr/local/bin/megalodon" in line)
+    import shlex
+    first, second = shlex.split(line)[2:4]
+    assert checkup.LAUNCHER.fullmatch(f"{first}\n{second}\n")[1] == "/opt/megalodon"
 
 
 def module(tmp_path, monkeypatch, body):

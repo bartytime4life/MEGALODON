@@ -40,7 +40,7 @@ Checks that need a baseline you take first are named at the end of the page and 
 
 The app on your desktop must never run with `sudo`, because programs running as you could change it. So `--with-administrator` asks `sudo` to run **root's own copy** in `/usr/local/bin`, which [INSTALL.md](../INSTALL.md) sets up, and runs the rest from your copy. That is why one line covers both. It takes only the lines for the page from root's copy, and checks them against the same list again. Root's full answers stay in root's home folder.
 
-If root's copy is missing, too old, or can be changed by another account, the page says so and your own checks still run. Leave the option out and nothing asks for a password.
+Before it asks `sudo`, it checks that only root can change that copy, the Python that runs it and everything that Python loads. If root's copy is missing, not set up as INSTALL.md says, or can be changed by another account, `sudo` is not asked. Then, or if that copy is too old, the page says so, and your own checks still run. Leave the option out and nothing asks for a password.
 
 ## What it never does
 

@@ -27,7 +27,6 @@ import platform
 import re
 import shutil
 import signal
-import stat
 import subprocess
 import sys
 import tempfile
@@ -35,6 +34,9 @@ import time
 
 SCHEMA = 'megalodon-checkup-v1'
 ADMINISTRATOR_COPY = '/usr/local/bin/megalodon'
+ROOT_PYTHON = '/usr/bin/python3'
+LAUNCHER = re.compile(r'#!/bin/sh\nexec /usr/bin/env PYTHONPATH=(/[\w./-]+) '
+                      r'/usr/bin/python3 -s -P -m megalodon "\$@"\n?')
 MAX_OUTPUT = 16 * 1024 * 1024
 MAX_NUMBER = 10 ** 9
 ADMINISTRATOR_LIMIT = 1800
@@ -328,14 +330,34 @@ def _mine(check, root, administrator):
     return None if administrator and who is True else True
 
 
+def _system_folders():
+    """Where root's Python loads code from besides its copy of MEGALODON, asked of that Python as this account."""
+    done = subprocess.run([ROOT_PYTHON, '-s', '-P', '-c', 'import json, sys; print(json.dumps(sys.path))'],
+                          env={}, cwd='/', stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=True)
+    return [entry for entry in json.loads(done.stdout) if os.path.exists(entry)]
+
+
+def _only_root_can_change(copy):
+    """Whether nobody but root can change what the administrator's command runs. It is judged before sudo is asked,
+    because Python runs code from that copy before the copy can judge itself. Only the two lines that INSTALL.md
+    writes are understood: what any other program would load is not known, so it is not run."""
+    from .schedule import _foreign, _loads_from
+    try:
+        if _foreign(copy):
+            return False
+        written = LAUNCHER.fullmatch(Path(copy).read_text(encoding='utf-8'))
+        if not written:
+            return False
+        programs = [_foreign(program) for program in ('/bin/sh', '/usr/bin/env', ROOT_PYTHON)]
+        return not any((*programs, *_loads_from(written[1]),
+                        *(found for folder in _system_folders() for found in _loads_from(folder))))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def _administrator(copy=ADMINISTRATOR_COPY):
     """Ask sudo to run root's own copy. Returns (records, why it did not work)."""
-    try:
-        for place in (Path(copy), *Path(copy).parents):
-            info = place.lstat()
-            if info.st_uid != 0 or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH) or stat.S_ISLNK(info.st_mode):
-                return [], 'copy'
-    except OSError:
+    if not _only_root_can_change(copy):
         return [], 'copy'
     with tempfile.TemporaryFile() as out:
         try:
