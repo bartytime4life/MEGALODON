@@ -42,6 +42,7 @@
   const time = seconds => new Date(seconds * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'});
   const timeOptions = {dateStyle:'medium', timeStyle:'medium', hourCycle:'h23'};
   const moment = date => date.toLocaleString([], timeOptions);
+  const sameDay = seconds => new Date(seconds * 1000).toDateString() === new Date().toDateString();
   const stampText = value => { const d = new Date(value); return Number.isNaN(d.getTime()) ? 'Unknown' : d.toLocaleString([], {dateStyle:'medium', timeStyle:'short', hourCycle:'h23'}); };
   const days = value => (Date.now() - new Date(value).getTime()) / 864e5;
   function ago(seconds) {
@@ -102,6 +103,8 @@
     leftover_name:['Something that starts with Windows uses a name that a password stealer is known to use.', 'Do not open it. Run a full scan in Windows Security, and change your passwords from another device unless you know what it is.', 'A name alone proves nothing. Another program could use the same one.'],
     leftover_temporary:['Something that starts with Windows lies in a folder for temporary files. Installed apps rarely do that.', 'Check whether you installed or updated something in the last day. If not, run a full scan in Windows Security before you remove it.', 'An installer that waits for a restart can look the same.'],
     leftover_discord:['Discord has an extra folder named app. A program placed there runs inside Discord and can take over its account.', 'If you did not add a Discord mod, remove Discord, install it again from discord.com and change its password, which signs out other devices.', 'Discord mods use the same folder. This check does not read what is inside.'],
+    theft_chrome:['Chrome refused a program that asked for the key to its saved passwords and cookies.', 'Think about what you ran at that time. If nothing fits, run a full scan in Windows Security and change your passwords from another device.', 'Moving or repairing Chrome may cause it too. The event text is not read here. Event Viewer shows it under Windows Logs, Application.'],
+    theft_task:['A scheduled task was made and deleted again within a minute. Password stealers do this to run once with more rights.', 'Check whether an app was installed or updated at that time. If not, run a full scan in Windows Security.', 'Installers and updates do the same. This does not show what the task did.'],
     rule:['MEGALODON added a temporary outbound firewall rule for one address and port.', 'Rules expire after ten minutes. Check which app used that address if it repeats.', 'A rule being added does not show that a packet was dropped.'],
   };
   // The desktop owns endpoint evidence. Boot carries receipt times and rule IDs only.
@@ -206,6 +209,11 @@
     const left = state.leftovers;
     for (const x of left?.items || []) result.push({key:'l' + [x.check, x.where, x.name].join('|'), kind:'alert', time:time(left.at), level:x.level, title:x.title, who:x.name, source:'Leftovers check', words:WORDS['leftover_' + x.check],
       facts:[['Found in', x.where], ['Name', x.name], ['Path', x.path || 'Not in a temporary folder'], ['Checked', stampText(left.at * 1000)]]});
+    const logs = state.theft_logs;
+    for (const at of logs?.refusals || []) result.push({key:'x' + at, kind:'alert', time:sameDay(at) ? time(at) : stampText(at * 1000), at, level:'MEDIUM', title:'Chrome refused to hand over its key', who:'Chrome', source:'Application log', words:WORDS.theft_chrome,
+      facts:[['Time', stampText(at * 1000)], ['Event', '257 from Chrome']]});
+    for (const x of logs?.short || []) result.push({key:'y' + x.at + x.name, kind:'alert', time:sameDay(x.at) ? time(x.at) : stampText(x.at * 1000), at:x.at, level:'MEDIUM', title:'Scheduled task deleted after ' + plural(x.seconds, 'second'), who:x.name, source:'Security log', words:WORDS.theft_task,
+      facts:[['Task', x.name], ['Starts', x.program || 'Not stated'], ['Deleted', stampText(x.at * 1000)], ['Events', '4698 and 4699']]});
     for (const r of state.review || []) result.push({key:'r' + r.join('|'), kind:'change', time:r[0], level:r[1], title:r[2], who:r[3], app:r[3], source:'This session',
       words:WORDS[r[2]] || ['Something changed in the list of listening apps.', 'Check that you know the app.', 'A change is not proof of a problem.'], facts:[['Application', r[3]], ['Endpoint', r[4]], ['Time', r[0]], ['Observation', r[2]]]});
     return order(result);
@@ -549,10 +557,21 @@
         : [h('button', {type:'button', class:'w-btn', disabled:state.paused, 'data-key':'leftovers-check', on:() => act('leftovers-check')}, 'Check now'), button('Turn off', 'leftovers-off'), found > 0 && link('See findings', '#findings')]));
   }
 
+  function theftLogsCard() {
+    const l = state.theft_logs, off = !l?.on, found = (l?.refusals.length || 0) + (l?.short.length || 0);
+    const SAID = {found:'Found', 'not seen':'Not seen', unknown:'Unknown', waiting:'Reading'};
+    return card('Signs of password theft in Windows logs', !live() ? 'Live only' : off ? 'Off' : found ? plural(found, 'thing') + ' to look at' : [l.chrome, l.tasks].includes('unknown') ? 'Partly unknown' : l.chrome === 'waiting' ? 'Reading' : 'Nothing seen', off ? '' : found || [l.chrome, l.tasks].includes('unknown') ? 'warn' : '', '',
+      off ? [] : [['Chrome refused its key', SAID[l.chrome] + (l.chrome_more ? ', more than 50 times' : '')], ...(l.chrome_since ? [['Chrome known since', stampText(l.chrome_since * 1000)]] : []), ['Tasks deleted within a minute', SAID[l.tasks]], ...(l.since ? [['Tasks known since', stampText(l.since * 1000)]] : []), ...(l.checked ? [['Chrome checked', time(l.checked)]] : [])],
+      off ? 'Reads the last day of two ordinary Windows logs: when Chrome refused to hand over its key, and scheduled tasks that were made and deleted within a minute. It changes no Windows setting.'
+        : (l.why ? 'Tasks: ' + l.why + ' ' : '') + 'Not seen does not prove that nothing was taken. A program that only copies the password files leaves no trace here.',
+      ...(off ? [h('button', {type:'button', class:'w-btn', disabled:!live() || state.paused || !state.rows, 'data-key':'theft-logs-on', on:() => act('theft-logs-on')}, 'Turn on')]
+        : [button('Turn off', 'theft-logs-off'), found > 0 && link('See findings', '#findings')]));
+  }
+
   // ---- Setup --------------------------------------------------------------
   function drawSetup() {
     const map = state.map || {}, feeds = state.feeds || {}, u = state.update, apps = state.apps || [], st = state.startup || {}, ollama = apps.find(a => a.id === 'ollama')?.found;
-    part('w-setup', [state.setup, map, feeds.on, feeds.busy, (feeds.failed || []).length, u, st, ollama, state.saving, state.build, live(), state.storage_note, state.leftovers, state.paused, Boolean(state.rows)], () => [
+    part('w-setup', [state.setup, map, feeds.on, feeds.busy, (feeds.failed || []).length, u, st, ollama, state.saving, state.build, live(), state.storage_note, state.leftovers, state.theft_logs, state.paused, Boolean(state.rows)], () => [
       card('Background protection', state.setup ? 'Set up' : 'Not set up', state.setup ? 'good' : 'warn', '', [], state.setup ? 'Suricata, Npcap, daily rules, temporary blocking and Defender Network Protection were installed by the setup file. Sensors shows whether each one is reporting.'
         : 'Open your MEGALODON folder and double-click Setup-MEGALODON-Windows. Type 1 and press Enter. Windows asks for permission once, and Npcap shows its own license.', state.setup && link('Check sensors', '#sensors')),
       card('Updates', u.running ? 'Updating' : u.offer ? 'New version available' : state.build ? 'Version ' + state.build : 'Manual', state.build ? 'good' : '', '', [], u.message || (state.build ? 'One button checks for a new app version and new traffic rules. You approve each one.'
@@ -569,6 +588,7 @@
         feeds.on ? button('Turn off', 'feeds-off') : button('Turn on', 'feeds-on', undefined, true), link('Open INTEL', '#intel/map')),
       card('Saved counts', state.saving ? 'Saving' : 'Off', state.saving ? 'good' : '', '', [], state.storage_note || 'Keeps 24 hours of connection counts on this PC. No app names or addresses.', h('button', {type:'button', class:'w-btn', disabled:!live(), 'data-key':'save', on:() => act('save', !state.saving)}, state.saving ? 'Stop saving' : 'Start saving'), link('See history', '#evidence/history')),
       leftoversCard(),
+      theftLogsCard(),
     ]);
     el('w-apps-note').textContent = state.apps_checked ? 'Checked at ' + time(state.apps_checked) + '. Installs run in their own window through Windows Package Manager, and each app keeps its own license.' : 'Checking…';
     const ROLE = {core:'Part of protection', used:'Used by MEGALODON', beside:'Works on its own'};
@@ -832,7 +852,8 @@
     report = {made:new Date().toISOString(), mode:state.mode, app_version:state.version, build:state.build || 'manual', watching_since:new Date(state.started * 1000).toISOString(), last_reading:state.at ? new Date(state.at * 1000).toISOString() : null,
       missing_readings:state.gaps || [], paused:state.paused, reading_error:state.error || null, counts:state.counts || null, firewall:state.firewall, protection_set_up:state.setup, background_monitor:p.boot || null, traffic_rules:p.rules || null, defender:p.defender || null,
       leftovers_check:state.leftovers ? {on:state.leftovers.on, checked:state.leftovers.at ? new Date(state.leftovers.at * 1000).toISOString() : null, results:state.leftovers.results, could_not_read:state.leftovers.unread} : null,
-      findings:list.map(f => ({time:f.time, priority:f.level, title:f.title, subject:f.who, source:f.source})), apps:tally(live() ? outside() : [], r => r.app).map(([app, open]) => ({app, open})), addresses:live() ? peers().map(({host, place, apps, ports, n}) => ({address:host, place, apps, ports, open:n})) : []};
+      theft_logs:state.theft_logs ? {on:state.theft_logs.on, chrome:state.theft_logs.chrome, chrome_since:state.theft_logs.chrome_since, tasks:state.theft_logs.tasks, tasks_since:state.theft_logs.since, tasks_note:state.theft_logs.why || null} : null,
+      findings:list.map(f => ({time:f.at ? stampText(f.at * 1000) : f.time, ...(f.at ? {at:new Date(f.at * 1000).toISOString()} : {}), priority:f.level, title:f.title, subject:f.who, source:f.source})), apps:tally(live() ? outside() : [], r => r.app).map(([app, open]) => ({app, open})), addresses:live() ? peers().map(({host, place, apps, ports, n}) => ({address:host, place, apps, ports, open:n})) : []};
     const table = (head, body) => h('div', {class:'w-scroll'}, h('table', {class:'w-table'}, h('thead', {}, h('tr', {}, head.map(x => h('th', {}, x)))), h('tbody', {}, body.map(r => h('tr', {}, r.map(v => h('td', {}, v)))))));
     const r = report;
     const stopped = live() && (state.error || state.paused || !state.at);
@@ -840,7 +861,8 @@
       stopped ? h('p', {class:'w-warn'}, (state.error ? 'Readings failed. ' : state.paused ? 'Readings were paused. ' : 'No reading yet. ') + (state.at ? 'These figures are from ' + moment(new Date(state.at * 1000)) + '. Anything after that is unknown.' : 'Nothing about this PC is known yet.')) : '',
       facts([['Last reading', r.last_reading ? moment(new Date(r.last_reading)) : live() ? 'None' : 'Sample'], ['Established TCP', count(r.counts?.established)], ['Listening TCP', count(r.counts?.listening)], ['Bound UDP', count(r.counts?.udp)], ['Missing readings', r.missing_readings.join(', ') || (!live() ? 'Sample' : stopped ? 'Unknown since the last reading' : 'None in the last reading')], ['Background monitor', !r.protection_set_up ? 'Not set up' : r.background_monitor?.fresh ? 'Running' : 'Not reporting'],
         ['Traffic rules', r.traffic_rules ? count(r.traffic_rules.rules) + ', published ' + (r.traffic_rules.published ? stampText(r.traffic_rules.published) : 'unknown') : 'None found'], ['Defender Network Protection', r.defender?.mode || 'Not confirmed'], ['Windows Firewall', Object.entries(r.firewall || {}).map(e => e[0] + ' ' + (e[1] === null ? 'unknown' : e[1] ? 'on' : 'off')).join(', ') || 'Unknown'],
-        ['Password stealer leftovers', !r.leftovers_check?.on ? 'Not checked' : !r.leftovers_check.checked || !Object.keys(r.leftovers_check.results).length ? 'Unknown' : Object.values(r.leftovers_check.results).includes('found') ? 'Found, see below' : Object.values(r.leftovers_check.results).includes('unknown') ? 'Partly unknown' : 'Not seen']]),
+        ['Password stealer leftovers', !r.leftovers_check?.on ? 'Not checked' : !r.leftovers_check.checked || !Object.keys(r.leftovers_check.results).length ? 'Unknown' : Object.values(r.leftovers_check.results).includes('found') ? 'Found, see below' : Object.values(r.leftovers_check.results).includes('unknown') ? 'Partly unknown' : 'Not seen'],
+        ['Theft signs in Windows logs', !r.theft_logs?.on ? 'Not read' : 'Chrome ' + r.theft_logs.chrome + ', tasks ' + r.theft_logs.tasks]]),
       h('h3', {}, 'Findings'), r.findings.length ? table(['Time', 'Priority', 'What', 'Who', 'Source'], r.findings.slice(0, 200).map(f => [f.time, NAME[f.priority] || f.priority, f.title, f.subject, f.source])) : h('p', {}, 'Nothing was flagged in this session. That does not prove the PC is clean.'),
       h('h3', {}, 'Apps with open connections'), r.apps.length ? table(['App', 'Open connections'], r.apps.map(a => [a.app, a.open])) : h('p', {}, 'None.'),
       h('p', {class:'w-hint'}, 'Reports can show which apps you use and who they talk to. Check before sharing.'));
