@@ -216,3 +216,63 @@ def test_options_are_split_as_sshd_splits_them(options, read):
 @pytest.mark.parametrize('value', ['', 'Z', '2027', '20271301', '2027010125', '20270101Zz', 'tomorrow'])
 def test_an_expiry_sshd_cannot_read_is_none(value):
     assert login_keys._expiry(value) is None
+
+
+def test_a_shared_key_whose_options_change_is_raised_again(tmp_path):
+    lines = {f'home/{name}/.ssh/authorized_keys': ['command="/bin/true" ssh-ed25519 {shared}'] for name in ('bob', 'amy')}
+    root, marks = computer(tmp_path, dict(files=lines)), tmp_path / 'marks.json'
+    login_keys.allow(f'several:{fingerprint("shared")}', root, path=marks)
+    assert not login_keys.check(root, now=NOW, intended_file=marks)['findings']
+    path = Path(root, 'home/amy/.ssh/authorized_keys')
+    path.write_text(path.read_text().replace('/bin/true', '/bin/sh'))
+    again, = login_keys.check(root, now=NOW, intended_file=marks)['findings']
+    assert 'changed since' in again['detail']
+
+
+@pytest.mark.parametrize(('lines', 'known'), [
+    (['Match User bob', '    AuthenticationMethods publickey,password'], False),
+    (['Match User bob', '    LogLevel QUIET'], False),
+    (['Match User bob', '    SyslogFacility LOCAL3'], False),
+    (['Match User bob', '    Include /etc/ssh/more/*.conf'], False),
+    (['Match User bob', '    Include /elsewhere/more.conf'], False),
+    (['Match User bob', '    AuthenticationMethods publickey', '    PasswordAuthentication no'], True),
+    (['Match User bob', '    # AuthenticationMethods publickey,password'], True)])
+def test_a_condition_that_can_hide_a_sign_in_leaves_the_last_use_not_known(tmp_path, lines, known):
+    case = dict(files={'home/bob/.ssh/authorized_keys': ['ssh-ed25519 {laptop}'], 'etc/ssh/sshd_config': lines,
+                       'etc/ssh/more/a.conf': ['AuthenticationMethods publickey,password']})
+    result = checked(tmp_path, case)
+    key, = result['keys']
+    assert bool(key['not_seen_since']) is known
+    assert known or any('when a key was last used is not known' in each for each in result['coverage_scope'])
+
+
+def test_a_public_key_file_beside_a_private_key_counts_only_where_it_is_its_other_half(tmp_path):
+    """Without a fingerprint of its own, as in the older form, the key's file must hold the public key beside it."""
+    case = dict(files={'root/.ssh/authorized_keys': ['ssh-ed25519 {laptop}'],
+                       'home/bob/.ssh/old.pem.pub': ['ssh-ed25519 {laptop}']},
+                private={'home/bob/.ssh/old.pem': ['pem', 'bare', 'bob']})
+    def raised():
+        return next(f for f in checked(tmp_path, case)['findings'] if f['rule_id'] == 'PRIVATE_KEY_NO_PASSPHRASE')
+    stale = raised()
+    assert stale['severity'] == 'MEDIUM' and 'which accounts it opens is not known' in stale['detail']
+    path = tmp_path / 'pair.pem'
+    dashes, half = '-' * 5, hashlib.sha256(b'laptop').digest()
+    body = base64.b64encode(b'\x30' * 40 + half + b'\x01' * 40).decode()
+    path.write_text(f'{dashes}BEGIN EC PRIVATE KEY{dashes}\n{body}\n{dashes}END EC PRIVATE KEY{dashes}\n')
+    found = login_keys._private_key(path.read_text(), f'ssh-ed25519 {base64.b64encode(public("laptop")).decode()} x')
+    assert found['fingerprint'] == fingerprint('laptop')
+
+
+def test_a_putty_key_is_known_by_the_public_half_in_its_own_file():
+    half = base64.b64encode(public('laptop')).decode()
+    said = f'PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none\nComment: x\nPublic-Lines: 2\n{half[:64]}\n{half[64:]}\n' \
+        'Private-Lines: 1\nAAAA\n'
+    assert login_keys._private_key(said)['fingerprint'] == fingerprint('laptop')
+
+
+@pytest.mark.parametrize('spelled', ['~/fleet_ca.pub', '/root/fleet_ca.pub', 'root/fleet_ca.pub'])
+def test_a_signing_key_file_named_from_roots_home_is_read(tmp_path, spelled):
+    case = dict(files={'etc/ssh/sshd_config': [f'TrustedUserCAKeys {spelled}'],
+                       'root/fleet_ca.pub': ['ssh-ed25519 {office}']})
+    key, = checked(tmp_path, case)['keys']
+    assert key['account'] == 'any' and key['file'] == '/root/fleet_ca.pub'

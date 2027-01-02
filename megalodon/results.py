@@ -106,8 +106,15 @@ def keep(check, result, exit_code, *, folder=None, now=None, reason=None):
         # run again after a failed write, move it once.
         with _locked(check, folder):
             _move_watch_record(check, folder)
-            return _write(check, data, target)
-    return _write(check, data, target)
+            path = _write(check, data, target)
+    else:
+        path = _write(check, data, target)
+    from . import since_looked
+    try:
+        since_looked.follow(check, record, folder=folder)
+    except OSError:
+        pass            # the result is kept all the same; the report says that not every run was followed
+    return path
 
 
 def complete(result, exit_code):
