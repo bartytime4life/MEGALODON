@@ -200,7 +200,9 @@ account that runs services and nobody signs in with, it names the ten minutes
 with the most programs within an hour of the incident, and the lines of the log
 to read. root and people are left out. It is a count, not a finding: no
 severity, no alert, and no command is shown. A program that ends before its
-account can be read is counted apart. The ten-minute figures are worked out from
+account can be read is counted apart. Of an incident longer than a week, only the
+first week is looked at, and it says so. If the clock was set back, times before
+and after that are not counted together. The ten-minute figures are worked out from
 runs of a few seconds on one machine, so yours will differ.
 
 ## Limits

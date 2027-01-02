@@ -18,6 +18,7 @@ from . import command_log as cl
 WINDOW = timedelta(minutes=10)
 AROUND = timedelta(hours=1)        # looked at before the incident's first finding and after its last
 MAX_ACCOUNTS = 3
+JITTER = timedelta(minutes=1)     # entries this much out of order are only written late
 MAX_SPAN = timedelta(days=7)       # of a longer incident, its first week
 SAYS = 'A count, not a finding: monitoring, builds and busy web sites start as many'
 
@@ -63,17 +64,29 @@ def _between(log, start, end):
 
 def busiest(entries, services):
     """For each service account, its ten minutes with the most programs, most first."""
-    recent, best = {}, {}
-    for when, entry in entries:
+    recent, kinds, best = {}, {}, {}
+    for at, entry in entries:
+        when = at
         account = services.get(entry.get('uid')) if type(entry.get('uid')) is int else None
         if account is None:
             continue
-        window = recent.setdefault(account, deque())
-        window.append((when, entry.get('seq'), entry.get('program')))
+        window, programs = recent.setdefault(account, deque()), kinds.setdefault(account, Counter())
+        if window and when < window[-1][0]:
+            if window[-1][0] - when <= JITTER:
+                when = window[-1][0]
+            else:                     # the clock was set back: times before and after it do not make one window
+                window.clear()
+                programs.clear()
+        program = str(entry.get('program'))
+        window.append((when, entry.get('seq'), program))
+        programs[program] += 1
         while when - window[0][0] >= WINDOW:
-            window.popleft()
+            old = window.popleft()[2]
+            programs[old] -= 1
+            if not programs[old]:
+                del programs[old]
         if len(window) > best.get(account, dict(count=0))['count']:
-            best[account] = dict(account=account, count=len(window), programs=len(Counter(p for _, _, p in window)),
+            best[account] = dict(account=account, count=len(window), programs=len(programs),
                                  start=cl._iso(window[0][0])[:19] + 'Z', end=cl._iso(when)[:19] + 'Z',
                                  minutes=int((when - window[0][0]).total_seconds() // 60) + 1,
                                  first_line=window[0][1], last_line=entry.get('seq'))
@@ -87,19 +100,21 @@ def add(result, *, log=None, passwd='/etc/passwd'):
         first, last = _time(row.get('first')), _time(row.get('last'))
         if first is None or last is None or not services:
             continue
-        unnamed = 0
+        unnamed, cut = 0, last > first + MAX_SPAN
+        start, end = first - AROUND, min(last, first + MAX_SPAN) + AROUND
 
-        def counted(first=first, last=last):
+        def counted(start=start, end=end):
             nonlocal unnamed
-            for when, entry in _between(log, first - AROUND, min(last, first + MAX_SPAN) + AROUND):
+            for when, entry in _between(log, start, end):
                 unnamed += bool(entry.get('gone'))
                 yield when, entry
         try:
-            found = busiest(counted(), services)
+            found, kept = busiest(counted(), services), bool(cl.log_files(log))
         except (cl.CommandLogError, OSError):
             continue
-        if found:
-            row['commands'] = dict(busiest=found, without_account=unnamed)
+        if found or (kept and cut):
+            row['commands'] = dict(busiest=found, without_account=unnamed, looked_from=cl._iso(start)[:19] + 'Z',
+                                   looked_to=cl._iso(end)[:19] + 'Z', complete=not cut)
     return result
 
 
@@ -111,5 +126,10 @@ def said(row):
     out = [f"{b['account']} started {b['count']} program{'' if b['count'] == 1 else 's'} ({b['programs']} different) in "
            f"{b['minutes']} minute{'' if b['minutes'] == 1 else 's'} from {b['start']}, command log lines "
            f"{b['first_line']} to {b['last_line']}" for b in commands['busiest']]
+    if not commands['complete']:
+        out.append(f"only {commands['looked_from']} to {commands['looked_to']} was looked at. The incident goes on "
+                   'after that, and what was started then is unknown: read the command log')
+    if not commands['busiest']:
+        return out
     lost = commands['without_account']
     return [*out, SAYS + (f'. {lost} more ended before their account could be read' if lost else '')]

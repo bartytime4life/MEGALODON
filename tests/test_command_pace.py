@@ -38,6 +38,19 @@ def test_ten_minutes_apart_are_not_one_window():
     assert counted([entry(1, 0), entry(2, 599)])[0]["count"] == 2
 
 
+def test_a_clock_set_back_does_not_join_two_times():
+    row, = counted([entry(1, 1200), entry(2, 0), entry(3, 1)])
+    assert (row["count"], row["minutes"], row["first_line"]) == (2, 1, 2)
+    row, = counted([entry(1, 5), entry(2, 4), entry(3, 6)])
+    assert (row["count"], row["minutes"]) == (3, 1), "entries written a moment late are one window"
+
+
+def test_a_long_burst_is_counted_once_per_program():
+    """A burst inside ten minutes: 20,000 entries took 22 seconds when each new one counted the whole window again."""
+    row, = counted([entry(n, n * 0.02, program=f"/p{n % 7}") for n in range(20_000)])
+    assert (row["count"], row["programs"]) == (20_000, 7)
+
+
 def test_people_root_and_lost_programs_are_not_counted():
     lost = entry(4, 3)
     lost.pop("uid")
@@ -75,6 +88,22 @@ def test_an_incident_shows_the_count_and_never_a_command(shown):
         in text
     assert "A count, not a finding" in text and "1 more ended before" in text
     assert "www-data started 20" in timeline.page(result)
+
+
+def test_a_long_incident_says_what_was_not_looked_at(shown, tmp_path):
+    result = shown()
+    row = result["incidents"][0]
+    assert row["commands"]["complete"] and "only" not in " ".join(pace.said(row))
+    row["last"] = (T0 + timedelta(days=17)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    shown()
+    assert not row["commands"]["complete"] and "www-data started 20" in pace.said(row)[0]
+    for page in (timeline.text(result), timeline.page(result)):
+        assert "only 2026-11-26T11:00:00Z to 2026-12-03T13:00:00Z was looked at" in page and "unknown" in page
+    row["first"] = (T0 + timedelta(days=5)).strftime("%Y-%m-%dT%H:%M:%SZ")         # nothing started in the part read
+    shown()
+    assert row["commands"]["busiest"] == [] and len(pace.said(row)) == 1 and "unknown" in pace.said(row)[0]
+    del row["commands"]
+    assert "commands" not in shown(log=tmp_path / "none")["incidents"][0]
 
 
 def test_without_a_log_nothing_is_said(shown, tmp_path):
