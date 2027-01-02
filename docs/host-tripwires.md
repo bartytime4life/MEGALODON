@@ -584,11 +584,11 @@ and the browser label.
 * **It is an attempt, never more.** The finding is always MEDIUM, has the kind `call-home` alone, and does not count as
   one of the three kinds that make HIGH. A test you ran yourself looks the same, and is reported too.
 * **The call itself is the serious sign.** When a device here looks up such a name, that is
-  [`OAST_CALLBACK`](threat-detection.md#dns-domain-names-opt-in), HIGH. It needs DNS names turned on, which they are not
-  by default.
+  [`OAST_CALLBACK`](threat-detection.md#dns-domain-names-opt-in), HIGH. It needs DNS names (or, for
+  encrypted connections, `tls_fingerprints`) turned on, which they are not by default.
 * **Both within ten minutes** are said together in `megalodon timeline`, on both incidents: "An attempt, then a call
-  home". The two codes are not compared, since neither is kept, so it may not be the same test. Each finding is
-  raised at most once an hour for one address, so a later attempt in that hour is not paired.
+  home". The two codes are not compared, since neither is kept, so it may not be the same test. An attempt is raised
+  once an hour for one address, and a lookup once in ten minutes for one device, so a later one is not paired.
 * **It blocks nobody.** Anyone can send such an address, so the sender's is told but not linked: it counts toward no
   [automated campaign](automated-campaigns.md) and is no second source for a block.
 * **The code and the attacker's server name are never kept.** A page that holds one is shown as `{id}` or as
