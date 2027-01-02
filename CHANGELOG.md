@@ -4,70 +4,101 @@ What changed on `main`, newest first, in plain words. Each entry says what you c
 
 - **Nothing here is a finished release.** Headings are dates and commits. Version 0.2.0 is still a [proposed source version](docs/release-notes-v0.2.0.md). [What the version number means](docs/current-state.md).
 - **"Works" means tested with made-up data** unless an entry says otherwise. Most changes have not been proven on a real person's computer yet. Each guide says what is still unproven.
-- **Your copy may be older.** The setup commands in the [README](README.md) install the December 31 source (`8db225b0`), which has every change dated below. A copy installed before then does not. [Find out which copy you have](docs/updating.md).
+- **Your copy may be older.** The setup commands in the [README](README.md) install the January 2 source (`1893b45e`), which has every change dated below. A copy installed before then does not. [Find out which copy you have](docs/updating.md).
 
-Covers `main` through commit `8db225b0b0e02e1935dfcbc79a454680c82e4b28`.
+Covers `main` through commit `1893b45e8fd0aaeadbbe2653376cd6bbd74c514f`.
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/features/what-changed-narrow.svg">
-  <img src="assets/docs/features/what-changed.svg" alt="Ten days of changes, December 22 to 31. 102 merged changes, told as 50 things added, 18 changed, 23 fixed, 2 for security and 22 for docs and tests." width="1200">
+  <img src="assets/docs/features/what-changed.svg" alt="Twelve days of changes, December 22 to January 2. 131 merged changes, told as 73 things added, 27 changed, 36 fixed, 2 for security and 26 for docs and tests." width="1200">
 </picture>
 
 *Counted from this page by `tools/render_feature_guide.py`, through the cutoff above.*
 
-The line above the picture is the cutoff. From December 22 to the cutoff, 102 changes were merged and every one is listed below. To see what has merged since, run `python tools/changelog_gap.py`. Days are in UTC.
+The line above the picture is the cutoff. From December 22 to the cutoff, 131 changes were merged and every one is listed below. To see what has merged since, run `python tools/changelog_gap.py`. Days are in UTC.
 
 ## Newer than the cutoff
 
+- **The setup commands install the January 2 source.** They used to install the source from December 31. New installs now get every change on this page above "Earlier work", with the checkup, the list of who can become root and the map. It is still a source version, not a release. [#1895] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin)
+
+## January 2, 2027 · through `1893b45e` · 9 merges
+
+### Added
+
 - **One command checks the computer and writes one page that is safe to send.** `megalodon checkup --with-administrator` runs ten read-only checks and prints a page of counts and rule names, with no account, address or folder in it. Everything else stays in a file only you can open. Tested with made-up data, not on a real person's computer. [#1882] · [Read the checkup guide](docs/checkup.md)
 - **Calls home to ARTEX are named.** When a device here looks up a name of the form ARTEX 0.7.3 waits at, on any server, that is now `OAST_CALLBACK`, HIGH. An address of that form sent to your web site is a MEDIUM attempt, which blocks nobody. Within ten minutes of each other, the timeline says "an attempt, then a call home". The code and the attacker's server are never kept. Lookups are checked only with DNS names turned on, which stay off by default. [#1881] · [What it sees and misses](docs/host-tripwires.md#an-address-to-call-home-at)
-- **The trap trail's hidden link stays hidden on stricter sites.** A site that refuses inline styles showed the link to everybody. New kits hide it in two ways. A kit made before January 2 needs the word `hidden` added to its link. [#1883] · [Guide](docs/trap-trail.md)
 - **One page to follow if you think someone broke in.** Save the evidence, cut off the network, find every way back in, remove them together, replace the secrets and watch for 30 days, each with its command, and what MEGALODON cannot check for you. A HIGH or CRITICAL incident shows the same steps. `megalodon drill --stories` now rehearses a break-in, a block and a return two hours later with made-up files. [#1888] · [If you think someone broke in](docs/after-a-break-in.md)
 - **An incident shows how fast a service account started programs.** With the command log on, `megalodon timeline show` gives the busiest ten minutes around an incident and the log lines to read. It is a count and not an alert: measured against real monitoring, builds and a web page, no single limit told an attack from ordinary work, so no rule was added. [#1887] · [How fast is an attack?](docs/command-log.md#how-fast-is-an-attack)
 - **Look for names published from real break-ins.** `megalodon timeline names` looks for names such as `zz4470`, and two web clients that name themselves, in recent files, accounts, startup entries, SSH key comments, the command log and web logs. They are listed in the order of their number, and it says when the times disagree. A name is a clue: it has no severity and blocks nothing. `i386` and its like stay quiet, and a name such as `i6084` is shown only beside an incident. Tested with made-up names. [#1886] · [Names published from real break-ins](docs/incident-timeline.md#names-published-from-real-break-ins)
 - **After a break-in, list which secrets to replace.** `megalodon secrets reach --account www-data`, `--service` or `--incident` lists the secrets that account could read, in the order to replace them, with what to do beyond changing each one. It includes files nobody else can read, which `secrets scan` rightly leaves out. No value is shown, and an empty list is never called safe. Tested with made-up files. [#1885] · [What to replace](docs/exposed-secrets.md#after-a-break-in-what-to-replace)
 - **See when an attacker may have come back.** An incident now says when it shares a file, program or startup entry with one from the last 30 days, or when something taken away is reported again. An address alone is called a weak link. Several new startup entries found in one check are listed together. Incidents are linked, never merged, and blocking decides as before. Tested with made-up records. [#1880] · [Did it come back](docs/incident-timeline.md#did-it-come-back)
-- **A trusted tool is trusted only with its own login.** `curl` could send your AWS keys out without a word, because every cloud tool was trusted with every cloud login. Each file now has its own readers, and `scp` or `sftp` copying an SSH key is reported too. On made-up cases, 12 of 14 such thefts are now seen, up from none, and two false alarms are gone. A tool sending its own login is still missed. [#1889] · [Who may read what](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
-- **Stopping a backup or restore never hides a new file.** Pressing Ctrl+C in the instant after the file was created could report that no file had been made. The receipt now says that an incomplete file was left. [#1878] · [Read the contract](docs/sqlite-recovery-contract.md)
-- **The required test check has room again.** The tests now run four groups at a time in the same check, which still fails if any test fails, is lost or does not run. They had grown to fill almost all of its 20 minutes. [#1878] · [Read the testing guide](CONTRIBUTING.md)
 - **Find out whether your own trap looks fake.** ARTEX 0.7.3 compares a guessed page with the rest of a site and skips it when it looks like a trap. Record your site, name your traps with `web-exposure --trap` or `--trail`, and it says which headers give one away, or which two traps share a text. It reads the recording and sends nothing. [#1879] · [Does your own trap look fake?](docs/web-exposure.md#does-your-own-trap-look-fake---trap)
-- **Findings files from ARTEX 0.7.3 open again.** That version added four columns to its CSV, and MEGALODON refused the file. Both layouts now work. A CWE in its own column helps choose the advice, and a CVSS score is shown as what the report says, without changing the order. [#1877] · [Which files it reads](docs/artex-findings-triage.md)
 - **One picture shows the way from your network to root.** In the HUD under Findings, and on the web page of the report, a map goes from network to firewall, port, program, account and root, with the ways to close first at the top. The same facts are in a table beside it. It is drawn from saved results and opens nothing. A missing or old result is a gap with its age. Where root runs the checks, `sudo megalodon report --format html --output report.html` draws it. [#1876] · [Guide](docs/ways-in.md)
 - **The report starts with what is new since you last looked.** It lists new findings, sign-ins that did not fit, programs that started listening, new ways to root, new keys and changed firewall answers. Run `megalodon report --looked` when you have read it. Nothing else moves the mark. What is gone is "not seen again", and a check that did not run is "not checked". [#1874] · [Since you last looked](docs/security-report.md#since-you-last-looked)
-- **The key list says less where it cannot know.** A `.pub` file beside an older private key no longer counts as its other half unless it is, a `Match` block that can hide a sign-in makes the last use not known, a shared key you accepted is raised again when its options change, and a signing key file named with `~` is read. [#1874] · [Read the key guide](docs/login-keys.md)
-- **The Windows app can look for what a password stealer leaves behind.** Turn it on in Setup. It checks the startup entries and Discord's folder, names what it could not read and removes nothing. Off until you choose it. Tested with made-up data, not yet on a real PC. [#1873] · [What it looks for](windows/WINDOWS-MONITOR.md#check-for-password-stealer-leftovers) · [Plan for Windows logs](docs/windows-log-plan.md)
 - **The Windows app can read two Windows logs for signs of password theft.** It shows when Chrome refused to hand over its key, and scheduled tasks that were deleted within a minute. The second needs protection set up again and one Windows setting that you turn on yourself. Off until you choose it, and not yet tried on a real PC. [#1875] · [How to turn it on](windows/WINDOWS-MONITOR.md#read-two-windows-logs-for-signs-of-password-theft)
-- **Missing interface readings stay visible.** [Live PC resources](docs/live-pc-telemetry.md) distinguishes incomplete intervals from quiet adapters and waits for comparable samples after a gap. [#1870]
-- **The terminal hides account and detail fields in findings.** The [root access check](docs/root-access.md) retains those fields in its local report for review. [#1865]
-- **The root list sees `sudoedit` rules with a star.** `sudoedit /etc/*` lets an account edit the password file, and so become root, but was listed as one harmless command. Such rules are now raised, and so is a rule that names the password file second. A rule for a harmless folder, such as `/etc/nginx/*`, stays quiet. [#1868] · [Who can become root](docs/root-access.md)
+
+### Changed
+
+- **A trusted tool is trusted only with its own login.** `curl` could send your AWS keys out without a word, because every cloud tool was trusted with every cloud login. Each file now has its own readers, and `scp` or `sftp` copying an SSH key is reported too. On made-up cases, 12 of 14 such thefts are now seen, up from none, and two false alarms are gone. A tool sending its own login is still missed. [#1889] · [Who may read what](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
+
+### Fixed
+
+- **The trap trail's hidden link stays hidden on stricter sites.** A site that refuses inline styles showed the link to everybody. New kits hide it in two ways. A kit made before January 2 needs the word `hidden` added to its link. [#1883] · [Guide](docs/trap-trail.md)
+- **Stopping a backup or restore never hides a new file.** Pressing Ctrl+C in the instant after the file was created could report that no file had been made. The receipt now says that an incomplete file was left. [#1878] · [Read the contract](docs/sqlite-recovery-contract.md)
+- **Findings files from ARTEX 0.7.3 open again.** That version added four columns to its CSV, and MEGALODON refused the file. Both layouts now work. A CWE in its own column helps choose the advice, and a CVSS score is shown as what the report says, without changing the order. [#1877] · [Which files it reads](docs/artex-findings-triage.md)
+- **The key list says less where it cannot know.** A `.pub` file beside an older private key no longer counts as its other half unless it is, a `Match` block that can hide a sign-in makes the last use not known, a shared key you accepted is raised again when its options change, and a signing key file named with `~` is read. [#1874] · [Read the key guide](docs/login-keys.md)
+
+### Docs and tests
+
+- **The required test check has room again.** The tests now run four groups at a time in the same check, which still fails if any test fails, is lost or does not run. They had grown to fill almost all of its 20 minutes. [#1878] · [Read the testing guide](CONTRIBUTING.md)
+- **Pictures for the newest security guides.** The map from your network to root, password theft, and the five firewall answers each have a picture with made-up data. The current state page now runs to January 2. [#1884] · [How they were made](assets/docs/README.md#root-access-and-password-theft-pictures)
+
+<details>
+<summary>What the combined pull requests carried</summary>
+
+- [#1891] carried [#1881], [#1882] and [#1884] to [#1889].
+
+</details>
+
+## January 1, 2027 · through `b22affa2` · 14 merges
+
+### Added
+
+- **The Windows app can look for what a password stealer leaves behind.** Turn it on in Setup. It checks the startup entries and Discord's folder, names what it could not read and removes nothing. Off until you choose it. Tested with made-up data, not yet on a real PC. [#1873] · [What it looks for](windows/WINDOWS-MONITOR.md#check-for-password-stealer-leftovers) · [Plan for Windows logs](docs/windows-log-plan.md)
 - **See whether a local AI refuses ordinary defense questions.** Three models answered 20 made-up questions three times each. Without MEGALODON's lessons one answer in 180 was a refusal, with them 12 were, all from the two smaller models. The guide now suggests `qwen2.5:7b` for open questions, and the lessons did not change. Every saved answer is kept, and a small tool repeats the check. [#1867] · [Results](docs/guardian-advice.md#do-the-models-refuse-ordinary-defense-questions)
 - **See which SSH keys open this computer.** `megalodon keys check` lists every key that can sign in, for each account, with its limits and its last sign-in in the logs. It raises keys that open root or several accounts, and private keys with no passphrase. A key with no sign-in is "not seen used since" the date the logs start, never "unused". It removes nothing. [#1866] · [Keys that open this computer](docs/login-keys.md)
-- **Missing journal evidence stays visible.** The service diagnostic identifies failed recent-record and lifecycle queries beside service and timer results, while keeping valid events and reconstructed shadow reports. [#1864] · [Read the diagnostic](docs/scheduling.md#read-only-workstation-diagnostic)
 - **See whether a firewall is in front of an open port.** `listeners`, `doors` and `exposure rank` now say for each port whether this computer's own firewall blocks it, allows it, or lets only some addresses in. Docker's published ports are followed on their own path, past `ufw`. When the rules are too complicated it says "not known". It needs root, and it changes no rule and no severity. [#1863] · [Is a firewall in front of it](docs/firewall-view.md)
-- **The root list follows exceptions.** A rule for everyone except one account no longer hides what that account can do, settings for one account are followed, a regular expression is matched instead of always being reported, and a container socket that everyone can write is listed. [#1863] · [Who can become root](docs/root-access.md)
 - **One button builds the release evidence for one commit.** The owner starts a GitHub workflow by hand. It builds both packages, runs the nine release checks and keeps the results, logs, notices and software list together. If a check fails, the result is marked incomplete. It makes no release. [#1861] · [How to run it](docs/ubuntu-release-evidence.md#build-the-whole-packet-by-hand-on-github)
 - **See who can become root, and why.** `megalodon access check` lists every sudo rule and group that gives root, with its file and line. It raises accounts with no password, and rules that look narrow but hand over everything. It runs every hour once root's schedule is installed again, and it changes nothing. [#1859] · [Who can become root](docs/root-access.md)
-- **Zeek logs from a real home network can be read.** Flows that are not TCP, UDP or ping, such as the multicast messages most routers send, are left out and counted instead of stopping the whole file. The summary, the report and the HUD say how many were left out. A log with nothing else in it says so and fails. Rounding of times in JSON logs no longer loses a microsecond. [#1857] · [Flows of other protocols](docs/offline-analysis.md#flows-of-other-protocols)
-- **Three rules miss less, and two of them cost you something.** If you listed your DHCP servers, a reply that only pretends to come from one is now reported, and so is a DHCP relay until you add its address. If you listed your IPv6 routers, a copy of your router with other hardware is reported, and so is a real router swap, once. Names of Burp's callback services are recognized. [#1854] · [Before and after](docs/detector-accuracy-receipts.md#three-rule-changes-before-and-after)
-- **Zeek 8.0.12 logs have a recorded comparison.** One container build wrote the same `conn.log` fields, order and types as the 8.0.10 profile, from made-up traffic. Zeek is still not qualified, and the guide lists four smaller differences. [#1852] · [What was compared](contracts/zeek-conn-log/v1/producer-8.0.12/README.md)
 - **Ten more rules can be scored for accuracy.** A new set of 62 made-up cases covers slow password guessing, suspicious names, connections with no server name, skipped resolvers, and fake gateways and address servers. Each rule has known misses and false alarms listed beside its hits. No rule changed. [#1851] · [Results](docs/detector-accuracy-receipts.md#the-bundled-name-and-network-result)
 - **See which findings are waiting for review.** In Setup, compare saved packet alerts with linked incidents, then try a fictional alert through a restart and a gap. Guardian gives fixed advice without a model. [#1855] · [Check my defenses](docs/operator-guide.md#check-my-defenses)
 - **Review a saved ARTEX report.** Compare two urgent findings, check what “Fixed” means and see when local evidence is missing. [#1853] · [Five-minute exercise](docs/artex-findings-triage.md#review-evidence-side-by-side)
-- **Live PC explains when counters are unavailable.** The standalone dashboard skips repeated reads when there is no collector. The local HUD keeps its normal refresh rate. [#1847] · [Live PC resources](docs/live-pc-telemetry.md)
-- **The Host checks panel resumes when you return to Findings.** A pending report no longer gets stuck on Reading, and switching views respects the retry delay after a failed read. [#1843] · [When results refresh](docs/dashboard-operations.md#return-to-host-checks-in-findings)
-- **Switching tabs no longer repeats failed tool checks early.** The HUD keeps the remaining retry delay and shows stale observations until a check succeeds. [#1845] · [When checks run](docs/tool-heartbeat.md#when-checks-run)
-- **Save local receipt is easier to read.** Windows and Mac Setup can select the full text for manual recovery if a download fails. [#1841] · [Check a receipt](docs/gui-quick-start.md)
-- **Retry a stalled Mac software check after five seconds.** Late replies can no longer replace your new receipt. [#1846] · [Recover a Mac receipt](docs/macos-install-readiness.md)
-- **See what the dashboard costs during the Linux browser test.** Compare browser, renderer and server memory across navigation, hiding and closing the dashboard. [#1844] · [Read the measurements](docs/performance-lab.md#measure-the-whole-dashboard-during-browser-acceptance)
-- **The setup commands install the December 31 source.** They used to install the source from December 22. New installs now get every change on this page above "Earlier work". [#1840] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin)
-- **Companion history can recover even if cancellation stalls.** The last saved count stays visible with a warning. A returning result gets its saved label back. [#1848] · [How recovery works](docs/dashboard-operations.md#when-companion-status-refreshes)
-- **A stalled status check now shows a warning.** The open companion panel keeps the last saved result and retries. Closing the panel cancels its read. [#1842] · [When it refreshes](docs/dashboard-operations.md#when-companion-status-refreshes)
-- **More saved logins are watched on Linux.** A Firefox profile made by version 147 or later was not covered, because Firefox moved its folder and now keeps passwords in a new file. Both are watched now, and so are FileZilla, Discord, Telegram, Thunderbird, ten crypto wallet extensions and Flatpak browsers. Tested with made-up files. [#1856] · [What is watched](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
 - **A program that reads your passwords and then sends something gets its own alert.** The credential and egress watches now share what they see, also for programs you already let connect out. It saves evidence and notifies you, and never pauses or blocks anything. A response policy you already have needs one playbook added. Tested on 25 made-up cases. [#1862] · [How it works and what it misses](docs/credential-watch.md#read-then-sent)
 - **A Mac tells you whether two known Safari flaws are fixed.** **Check Safari fixes** in the Mac setup view, or `megalodon vulns mac`, reads the macOS and Safari versions and answers fix installed, fix missing or not known for the two flaws behind the d0wnp0ur attacks on iPhones. On macOS 26 and 15 the Safari version decides. It cannot tell whether the Mac was already attacked. Tested with made-up versions. `megalodon vulns check` on a Mac now sends you there instead of passing with Linux advice. [#1871] · [Check for known Safari flaws](docs/macos-install-readiness.md#check-for-known-safari-flaws)
+
+### Changed
+
+- **The terminal hides account and detail fields in findings.** The [root access check](docs/root-access.md) retains those fields in its local report for review. [#1865]
+- **Three rules miss less, and two of them cost you something.** If you listed your DHCP servers, a reply that only pretends to come from one is now reported, and so is a DHCP relay until you add its address. If you listed your IPv6 routers, a copy of your router with other hardware is reported, and so is a real router swap, once. Names of Burp's callback services are recognized. [#1854] · [Before and after](docs/detector-accuracy-receipts.md#three-rule-changes-before-and-after)
+- **Live PC explains when counters are unavailable.** The standalone dashboard skips repeated reads when there is no collector. The local HUD keeps its normal refresh rate. [#1847] · [Live PC resources](docs/live-pc-telemetry.md)
+- **Retry a stalled Mac software check after five seconds.** Late replies can no longer replace your new receipt. [#1846] · [Recover a Mac receipt](docs/macos-install-readiness.md)
+- **More saved logins are watched on Linux.** A Firefox profile made by version 147 or later was not covered, because Firefox moved its folder and now keeps passwords in a new file. Both are watched now, and so are FileZilla, Discord, Telegram, Thunderbird, ten crypto wallet extensions and Flatpak browsers. Tested with made-up files. [#1856] · [What is watched](docs/credential-watch.md#what-is-watched-and-who-may-read-it)
+
+### Fixed
+
+- **Missing interface readings stay visible.** [Live PC resources](docs/live-pc-telemetry.md) distinguishes incomplete intervals from quiet adapters and waits for comparable samples after a gap. [#1870]
+- **The root list sees `sudoedit` rules with a star.** `sudoedit /etc/*` lets an account edit the password file, and so become root, but was listed as one harmless command. Such rules are now raised, and so is a rule that names the password file second. A rule for a harmless folder, such as `/etc/nginx/*`, stays quiet. [#1868] · [Who can become root](docs/root-access.md)
+- **Missing journal evidence stays visible.** The service diagnostic identifies failed recent-record and lifecycle queries beside service and timer results, while keeping valid events and reconstructed shadow reports. [#1864] · [Read the diagnostic](docs/scheduling.md#read-only-workstation-diagnostic)
+- **The root list follows exceptions.** A rule for everyone except one account no longer hides what that account can do, settings for one account are followed, a regular expression is matched instead of always being reported, and a container socket that everyone can write is listed. [#1863] · [Who can become root](docs/root-access.md)
+- **Zeek logs from a real home network can be read.** Flows that are not TCP, UDP or ping, such as the multicast messages most routers send, are left out and counted instead of stopping the whole file. The summary, the report and the HUD say how many were left out. A log with nothing else in it says so and fails. Rounding of times in JSON logs no longer loses a microsecond. [#1857] · [Flows of other protocols](docs/offline-analysis.md#flows-of-other-protocols)
+- **Switching tabs no longer repeats failed tool checks early.** The HUD keeps the remaining retry delay and shows stale observations until a check succeeds. [#1845] · [When checks run](docs/tool-heartbeat.md#when-checks-run)
+- **Companion history can recover even if cancellation stalls.** The last saved count stays visible with a warning. A returning result gets its saved label back. [#1848] · [How recovery works](docs/dashboard-operations.md#when-companion-status-refreshes)
 - **A broken ARTEX CSV file is refused with a clear reason.** A quoted field that never ends, or a field that is far too long, used to slip through or stop with a Python error. The whole file is now refused as `EXPORT_CSV_INVALID`. [#1860] · [What to do](docs/artex-findings-triage.md)
+
+### Docs and tests
+
+- **Zeek 8.0.12 logs have a recorded comparison.** One container build wrote the same `conn.log` fields, order and types as the 8.0.10 profile, from made-up traffic. Zeek is still not qualified, and the guide lists four smaller differences. [#1852] · [What was compared](contracts/zeek-conn-log/v1/producer-8.0.12/README.md)
 - **The accuracy guide names the right rules.** It said that nine threat rules could be scored when 17 could. A test now keeps the list true. [#1850] · [Accuracy receipts](docs/detector-accuracy-receipts.md)
-- **Pictures for the newest security guides.** The map from your network to root, password theft, and the five firewall answers each have a picture with made-up data. The current state page now runs to January 2. [#1884] · [How they were made](assets/docs/README.md#root-access-and-password-theft-pictures)
 
 <details>
 <summary>What the combined pull requests carried</summary>
@@ -75,21 +106,34 @@ The line above the picture is the cutoff. From December 22 to the cutoff, 102 ch
 - [#1849] carried [#1845], [#1846], [#1847] and [#1848].
 - [#1858] carried [#1855], [#1856] and [#1857].
 - [#1872] carried [#1864] to [#1871].
-- [#1891] carried [#1881], [#1882] and [#1884] to [#1889].
-- [#1837] merged without changing a file.
 
 </details>
 
-## December 31, 2026 · through `8db225b0` · 2 merges
+## December 31, 2026 · through `1f86aeea` · 8 merges
+
+### Added
+
+- **See what the dashboard costs during the Linux browser test.** Compare browser, renderer and server memory across navigation, hiding and closing the dashboard. [#1844] · [Read the measurements](docs/performance-lab.md#measure-the-whole-dashboard-during-browser-acceptance)
 
 ### Changed
 
+- **Save local receipt is easier to read.** Windows and Mac Setup can select the full text for manual recovery if a download fails. [#1841] · [Check a receipt](docs/gui-quick-start.md)
+- **The setup commands install the December 31 source.** They used to install the source from December 22. New installs now get every change on this page above "Earlier work". [#1840] · [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin)
+- **A stalled status check now shows a warning.** The open companion panel keeps the last saved result and retries. Closing the panel cancels its read. [#1842] · [When it refreshes](docs/dashboard-operations.md#when-companion-status-refreshes)
 - **The Live PC guide and the screen use the same names.** The guide sent you to a section that was not on the screen. It now names the one that holds the memory readings, and Help has a short entry on comparing them. [#1838] · [Guide](docs/live-pc-telemetry.md)
 
 ### Fixed
 
+- **The Host checks panel resumes when you return to Findings.** A pending report no longer gets stuck on Reading, and switching views respects the retry delay after a failed read. [#1843] · [When results refresh](docs/dashboard-operations.md#return-to-host-checks-in-findings)
 - **A damaged file is named when the HUD cannot start.** You used to get a bare code such as `STORAGE_PATH:UNSAFE_DIRECTORY`. The message now also says which file or folder to look at. [#1839] · [Fix a problem](docs/help-center.md#fix-a-problem)
 - **An incomplete saved baseline is explained.** The hardening and log integrity checks now say which part is missing. Before, they stopped with a Python error. [#1839] · [Guide](docs/host-tripwires.md)
+
+<details>
+<summary>What else merged</summary>
+
+- [#1837] merged without changing a file.
+
+</details>
 
 ## December 30, 2026 · through `6d997e9e` · 2 merges
 
@@ -523,3 +567,4 @@ These dated logs were written at the time. The [full commit list](docs/history/2
 [#1882]: https://github.com/bartytime4life/MEGALODON/pull/1882
 [#1883]: https://github.com/bartytime4life/MEGALODON/pull/1883
 [#1891]: https://github.com/bartytime4life/MEGALODON/pull/1891
+[#1895]: https://github.com/bartytime4life/MEGALODON/pull/1895

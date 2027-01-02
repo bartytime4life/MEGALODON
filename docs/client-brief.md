@@ -61,8 +61,8 @@ Each row names where the result came from. A hosted or made-up test is not a res
 
 | Area | Result | Kind of evidence |
 | --- | --- | --- |
-| Linux install and removal | Install, update, repair, a failed update, uninstall and reinstall kept saved data | [Run in a Linux container, December 31](#install-and-removal-run) |
-| Version the README installs | CI, Linux installer, browser, Windows and Mac checks passed on the files of `8db225b0` | [Hosted runs, December 31](release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin) |
+| Linux install and removal | Install, update, repair, a failed update, uninstall and reinstall kept saved data | [Run in a Linux container, January 2](#install-and-removal-run) |
+| Version the README installs | CI, Linux installer, browser, Windows and Mac checks passed on the files of `1893b45e` | [Hosted runs, January 2](release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin) |
 | Network rules | 32 of 32 fired on their own example | [Synthetic run, December 27](detector-acceptance.md) |
 | Hard cases | 21 caught, 21 missed, 3 false alarms and 62 rightly quiet | [Synthetic run, December 23](how-it-works.md#where-the-rules-miss) |
 | Security outcomes | 16 of 36 implemented, 16 partial or held, 4 proposed | [Coverage ledger, two rows updated December 29](cybersecurity-coverage.md) |
@@ -76,7 +76,22 @@ Each row names where the result came from. A hosted or made-up test is not a res
 
 ### Install and removal run
 
-Run on December 31, 2026 with the README's Linux block, as an ordinary user in a clean Ubuntu 24.04 container with Python 3.12. The history was made up: 149 events and 6 findings.
+Run on January 2, 2027 with the README's Linux block, as an ordinary user in clean Ubuntu 24.04 containers with Python 3.12. The history was made up: 149 events and 6 findings.
+
+| Step | Expected | Seen |
+| --- | --- | --- |
+| Install `1893b45e` | A ready app without root | Ready, with the menu entry and three commands |
+| Remove two launchers, then `repair` | Both come back | Status said `needs_repair`, then `ready` |
+| Update to a copy made to fail at start, with the HUD running | The old copy keeps working | The installer stopped with an error, put the old copy back and its HUD answered again |
+| Install the December 31 version over it | Data kept | Installed, with settings and history unchanged |
+| Press Enter at the uninstall prompt | Nothing changes | Nothing changed |
+| Confirm the uninstall, then install again | App gone, then back with old data | App, menu entry and commands gone. Settings and history kept |
+| Install December 31, then update with the README block | Data kept | Ready, with settings and history unchanged and the `checkup` command added |
+| Install December 31, then `maintenance update` with the commit pasted | Data kept | Ready, data unchanged |
+
+The settings file and the event and finding counts were the same after every step. Choice **1** in the update prompt, which checks GitHub, could not be tried there because that container reaches the internet only through a proxy. If the HUD is not running during an update, the installer checks only that the new copy loads, not that its HUD starts. The container cannot show the menu icon, a real desktop session, start at sign-in or anything about your own computer.
+
+**Earlier run**, December 31, 2026, with the README's Linux block, as an ordinary user in a clean Ubuntu 24.04 container with Python 3.12. The history was made up: 149 events and 6 findings.
 
 | Step | Expected | Seen |
 | --- | --- | --- |
@@ -89,7 +104,7 @@ Run on December 31, 2026 with the README's Linux block, as an ordinary user in a
 | Install December 22, then update with the README block | Data kept | Ready, with settings and history unchanged |
 | Install December 22, then `maintenance update` with the commit pasted | Data kept | Ready, data unchanged. The `megalodon` command is [added by the next update](../INSTALL.md#run-megalodon-commands-in-a-terminal) |
 
-The settings file and the event and finding counts were the same after every step. Choice **1** in the update prompt, which checks GitHub, could not be tried there because that container reaches the internet only through a proxy. The container cannot show the menu icon, a real desktop session, start at sign-in or anything about your own computer.
+The settings and history were the same after every step, with the same limits as above.
 
 **Earlier run**, December 23, 2026, from source [`59b5952`](https://github.com/bartytime4life/MEGALODON/commit/59b5952) with Python 3.13.18, as an ordinary user in a disposable Linux container.
 

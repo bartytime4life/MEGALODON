@@ -20,13 +20,13 @@ The core runs without an account, a cloud service or an AI model. You decide wha
 | If you want to… | Start here |
 | --- | --- |
 | Understand an alert at home | [Walk through the five screens](docs/wiki/visual-tour.md#read-one-session-five-ways) |
-| See how somebody on your network could become root | [Look at the map](docs/ways-in.md) (newer than the setup version) |
+| See how somebody on your network could become root | [Look at the map](docs/ways-in.md) |
 | Investigate high CPU or memory | [Try synthetic diagnostics or measure one process over time](docs/workstation-validation.md#measure-one-process-over-time) |
 | Compare reports for a team | [Evaluate coverage and cost](docs/performance-lab.md) |
 | Practice without installing anything | [Solve six cases](docs/wiki/decision-lab.md) |
 | Inspect the implementation | [Engineering atlas](docs/engineering-atlas.md) · [Feature evidence](docs/feature-evidence.tsv) · [Fixture size](docs/stage0-package-parity.md#fixture-size-preview) |
 
-**Which build are you looking at?** The [setup commands](#get-megalodon) install the source from December 31. A copy installed earlier can lack what these guides show. [Read what changed](CHANGELOG.md) · [See the evidence for the newest changes](docs/current-state.md#december-31-source). Check the running copy before following a newer guide.
+**Which build are you looking at?** The [setup commands](#get-megalodon) install the source from January 2. A copy installed earlier can lack what these guides show. [Read what changed](CHANGELOG.md) · [See the evidence for the newest changes](docs/current-state.md#january-2-source). Check the running copy before following a newer guide.
 
 | 32 | 30 | 40 | 0 |
 | :---: | :---: | :---: | :---: |
@@ -104,15 +104,17 @@ It also checks the computer itself: startup entries, open services, sign-ins, ex
 
 <picture>
   <source media="(max-width: 600px)" srcset="assets/docs/features/what-changed-narrow.svg">
-  <img src="assets/docs/features/what-changed.svg" alt="Ten days of changes, December 22 to 31. 102 merged changes, told as 50 things added, 18 changed, 23 fixed, 2 for security and 22 for docs and tests." width="1200">
+  <img src="assets/docs/features/what-changed.svg" alt="Twelve days of changes, December 22 to January 2. 131 merged changes, told as 73 things added, 27 changed, 36 fixed, 2 for security and 26 for docs and tests." width="1200">
 </picture>
 
-*Counted from the [changelog](CHANGELOG.md), through [`8db225b0`](https://github.com/bartytime4life/MEGALODON/commit/8db225b0b0e02e1935dfcbc79a454680c82e4b28).*
+*Counted from the [changelog](CHANGELOG.md), through [`1893b45e`](https://github.com/bartytime4life/MEGALODON/commit/1893b45e8fd0aaeadbbe2653376cd6bbd74c514f).*
 
-**Added since December 22.** The setup commands include all of these. If you installed before December 31, [update](docs/updating.md) first. All were tested with made-up data only.
+**Added since December 22.** The setup commands include all of these. If you installed before January 2, [update](docs/updating.md) first. All were tested with made-up data only.
 
 | You can now… | Guide |
 | --- | --- |
+| Check the computer once and get one page that is safe to send | [Checkup](docs/checkup.md) |
+| See who can become root, and which SSH keys can sign in | [Root access](docs/root-access.md) · [Keys](docs/login-keys.md) |
 | Copy named files back from a verified backup into a new folder | [File restore](docs/file-restore.md) |
 | See which open service to close first | [Exposure rank](docs/exposure-rank.md) |
 | Notice new or changed browser and editor extensions | [Extensions check](docs/extensions-check.md) |
@@ -145,13 +147,13 @@ Already have it? [Update MEGALODON](docs/updating.md) or [Uninstall MEGALODON](U
 
 Open a terminal **in any folder** and copy one complete block. No ZIP or
 Downloads path is needed. First check [prerequisites](INSTALL.md#before-you-start)
-and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/8db225b0b0e02e1935dfcbc79a454680c82e4b28).
+and independently review [the selected source revision](https://github.com/bartytime4life/MEGALODON/commit/1893b45e8fd0aaeadbbe2653376cd6bbd74c514f).
 These commands require Git and Python. Run as an ordinary user with a private,
 local home directory. Each run creates a new `MEGALODON.*` source folder,
 prints its location and checks the commit before starting setup. Keep the
 folder. The pin stays fixed when `main` moves and is not a signed release.
 
-**Which version is this?** The blocks install `8db225b0`, version **0.2.0**, from December 31. It is a source version, not a release. [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-december-31-setup-pin). To move to the newest source later, [update](docs/updating.md).
+**Which version is this?** The blocks install `1893b45e`, version **0.2.0**, from January 2. It is a source version, not a release. [What was checked](docs/release-notes-v0.2.0.md#evidence-behind-the-january-2-setup-pin). To move to the newest source later, [update](docs/updating.md).
 
 Already have a ZIP? Extract it first. Open the folder containing `pyproject.toml`
 and follow the [installation instructions](INSTALL.md)
@@ -168,7 +170,7 @@ per-user desktop app. To update an existing managed app, use the
 (
   set -eu
   umask 077
-  rev=8db225b0b0e02e1935dfcbc79a454680c82e4b28
+  rev=1893b45e8fd0aaeadbbe2653376cd6bbd74c514f
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -194,7 +196,7 @@ Use native CPython 3.11 through 3.15 on Apple Silicon or Intel. This starts
 (
   set -eu
   umask 077
-  rev=8db225b0b0e02e1935dfcbc79a454680c82e4b28
+  rev=1893b45e8fd0aaeadbbe2653376cd6bbd74c514f
   folder="$(mktemp -d "$HOME/MEGALODON.XXXXXXXX")"
   cd "$folder"
   echo "Source folder: $PWD"
@@ -218,7 +220,7 @@ The block below starts a smaller test of the core with sample data. Use Windows 
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
-  $rev = '8db225b0b0e02e1935dfcbc79a454680c82e4b28'
+  $rev = '1893b45e8fd0aaeadbbe2653376cd6bbd74c514f'
   $folder = Join-Path $HOME ("MEGALODON." + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $folder | Out-Null
   Write-Host "Source folder: $folder"
@@ -288,7 +290,7 @@ An assistant may ask for one listed action. Only your approval of that exact req
 
 | Shown to work | Still open |
 | --- | --- |
-| Install, uninstall and reinstall on Linux, with saved data kept. [December 31 run](docs/client-brief.md#install-and-removal-run) | A clean Windows 11 installation has no recorded result |
+| Install, uninstall and reinstall on Linux, with saved data kept. [January 2 run](docs/client-brief.md#install-and-removal-run) | A clean Windows 11 installation has no recorded result |
 | All 32 network rules fire on their own synthetic example. [Detector receipts](docs/detector-acceptance.md) | Accuracy on real networks has not been measured |
 | 16 of 36 tracked security outcomes are implemented. [Coverage ledger](docs/cybersecurity-coverage.md) | 16 are partial or held and 4 are proposed |
 

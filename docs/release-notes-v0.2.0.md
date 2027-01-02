@@ -26,12 +26,47 @@ tag goes on that merge.
 which reports `0.2.0`. It is 78 changes after `93441c30`. The tag is still the owner's
 step, so this remains a source version.
 
-**December 31 update.** The setup blocks now select
+**December 31 update.** The setup blocks then moved to
 [`8db225b0`](https://github.com/bartytime4life/MEGALODON/commit/8db225b0b0e02e1935dfcbc79a454680c82e4b28),
 102 changes after `0a23b800`. It also reports `0.2.0`, so the number alone cannot tell the
 two apart. [Identify your copy](updating.md). This is still a source version, not a release,
 and the tag is still the owner's step. The tag command below takes the newest `main`, which
 is a later commit than the one checked here.
+
+**January 2 update.** The setup blocks now select
+[`1893b45e`](https://github.com/bartytime4life/MEGALODON/commit/1893b45e8fd0aaeadbbe2653376cd6bbd74c514f),
+29 changes after `8db225b0`. It also reports `0.2.0`, so [identify your copy](updating.md) by its commit.
+This is a source version, not a release. It is not the release candidate either: the owner chose the earlier
+commit `ac03bcdd` for that on January 1 ([#1253](https://github.com/bartytime4life/MEGALODON/issues/1253)), and that choice, its evidence and the tag are unchanged.
+
+## Evidence behind the January 2 setup pin
+
+The tree of `1893b45e` (`d8f30131`) is identical to the final head of
+[#1891](https://github.com/bartytime4life/MEGALODON/pull/1891) (`feba1285`), so the pull request runs on that head apply to it.
+
+| Check | Result on tree `d8f30131` |
+| --- | --- |
+| [CI on the pull request](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746941) | The full tests, the installed wheel, lint, Python 3.14 and database lock jobs passed. The last job, a round trip of an identity packet, was **still queued** on January 2 |
+| [Native Linux installer lifecycle](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747069) and [recovery rehearsal](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747209) | Passed |
+| [Installed wheel recovery](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747562) and [Ubuntu release subjects](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747020) | The first job of each passed. The second job of each was **still queued** on January 2 |
+| [Linux browser acceptance](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747053) | Passed |
+| [Windows synthetic core](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747045) and [Windows monitoring candidate](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746990) | Passed |
+| [macOS readiness](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746965) | Passed on all four machines |
+| [macOS M1 sample](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746979) | Passed on both Intel machines. Both Apple silicon machines were **still queued** on January 2 |
+| [Host protection](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746937), [zero-effect AI check](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746939), [package parity](https://github.com/bartytime4life/MEGALODON/actions/runs/53323746946) and [CodeQL](https://github.com/bartytime4life/MEGALODON/actions/runs/53323747037) | Passed |
+| Full test suite, once, on Linux with Python 3.11 as an ordinary user | 20,172 passed, 147 skipped, 3 failed. The 3 test Ctrl+C, and that run was started in a way that makes programs ignore Ctrl+C. Started normally on the same tree, the 3 passed three times out of three |
+| [README Linux block in clean Ubuntu 24.04](client-brief.md#install-and-removal-run) | Install, update from `8db225b0`, repair, a failed update, uninstall and reinstall kept the settings and made-up history |
+
+**Not run on this tree.** The [Mac source launcher](https://github.com/bartytime4life/MEGALODON/actions/workflows/macos-source-launcher-evidence.yml) and native installer kit checks run only when their own files change.
+The two README launchers, `Start-MEGALODON-Evaluation.command` and `.cmd`, are the same files as at `8db225b0`.
+
+**Going back.** Installing `8db225b0` over this version works and keeps settings and history. The older copy has no `checkup` command.
+
+**One gap in going back by itself.** When an update installs a copy whose HUD cannot start, the installer puts the old copy back only
+if the HUD was running. Otherwise it checks only that the new copy loads.
+
+These are hosted, container and made-up results, with the same limits as the earlier pins below. A container cannot
+show the menu icon, a real desktop session or anything about an owner's computer.
 
 ## Evidence behind the December 31 setup pin
 

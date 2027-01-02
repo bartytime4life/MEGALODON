@@ -135,7 +135,7 @@ The retained time records when the monitor processed the observation. For histor
 | Hand findings to another tool | [SIEM export](siem-export.md) | It writes a local file. Loading or sending the file is your own step. |
 | Check installation health | [Workstation validation](workstation-validation.md) | Each OS, revision and environment needs separate evidence. |
 
-The exposure rank, both reviews, the trap trail, file restore and SIEM export came after December 22. The [setup commands](../README.md#get-megalodon) include them since December 31. If you installed earlier, [update](updating.md) first. [What changed](../CHANGELOG.md). The root access checks, the map, the password theft alert and the report's list of what is new are newer than the setup version.
+The exposure rank, both reviews, the trap trail, file restore and SIEM export came after December 22. The [setup commands](../README.md#get-megalodon) include them since December 31. If you installed earlier, [update](updating.md) first. [What changed](../CHANGELOG.md). The checkup, the root access checks, the map, the password theft alert and the report's list of what is new need a copy from January 2 or later.
 
 **Proposed improvements** include a longer incident timeline, per-alert decision reasons, managed cleanup previews and an AI investigation workbench. No new background collection, automatic cleanup, model binding or firewall action comes with this handbook. Stage 0 remains offline. Release HOLD remains in effect.
 

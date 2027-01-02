@@ -31,7 +31,7 @@
 
 ## Choose the guide for your build
 
-The setup commands install the December 31 revision. [Check what is new in it](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#december-31-source) if the controls look different.
+The setup commands install the January 2 revision. [Check what is new in it](https://github.com/bartytime4life/MEGALODON/blob/main/docs/current-state.md#january-2-source) if the controls look different.
 
 | I want to… | Start here | Then check |
 | --- | --- | --- |
