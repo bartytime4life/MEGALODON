@@ -1201,6 +1201,7 @@ def _incidents(hours, now, clock=None, vulns=None, lasts=None):
                                        exploited=weakness.get('exploited') is True),
                          stage=dict(furthest=(item.get('stage') or {}).get('furthest'),
                                     text=[clean(t, STAGE_TEXT) for t in timeline._staged(item)]),
+                         returns=[clean(t, 700) for t in timeline._returned(item)],
                          actions_applied=item.get('actions_applied', 0), undone=item.get('undone', 0),
                          choices=[_choice('look', 'See what happened, in order', 'megalodon', 'timeline', 'show',
                                           item['incident']),
@@ -1633,7 +1634,7 @@ def text(report):
                        f'(seen by {", ".join(item["checks"])}){done}{_clock_note(item)}')
             if item.get('meaning'):
                 out.append(f'           {item["meaning"]}')
-            out += [f'           {said}' for said in item['stage']['text']]
+            out += [f'           {said}' for said in (*item['returns'], *item['stage']['text'])]
             if item['weakness']['text']:
                 out.append(f'           {item["weakness"]["text"]}')
             for choice in item['choices']:
@@ -1763,7 +1764,7 @@ def page(report):
             f'<span class="soft">— seen by {_e(", ".join(i["checks"]))}, {_e(i["first"])} to {_e(i["last"])}'
             + (f', {count(i["actions_applied"], "action")} carried out' if i['actions_applied'] else '') + _e(_clock_note(i)) + '</span>'
             + (f'<p>{_e(i["meaning"])}</p>' if i.get('meaning') else '')
-            + ''.join(f'<p>{_e(said)}</p>' for said in i['stage']['text'])
+            + ''.join(f'<p>{_e(said)}</p>' for said in (*i['returns'], *i['stage']['text']))
             + (f'<p>{_e(i["weakness"]["text"])}</p>' if i['weakness']['text'] else '')
             + ''.join(_choice_html(c) for c in i['choices']) + '</div></div>' for i in report['incidents'])
         gap = f'<p class="soft">{_e(report["incident_gap"])}</p>' if report['incident_gap'] else ''
