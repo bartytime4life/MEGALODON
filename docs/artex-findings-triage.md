@@ -4,7 +4,7 @@
 The report says how the assessment team classified them. It cannot establish
 what happened on this computer or whether a repair worked.
 
-[Five-minute exercise](#review-evidence-side-by-side) · [What survives import](#what-the-report-keeps) · [Signal reference](#where-to-look-for-local-evidence) · [Reading limits](#reading-limits-while-it-parses)
+[Five-minute exercise](#review-evidence-side-by-side) · [What survives import](#what-the-report-keeps) · [Proof files](#proof-files-and-replay-results) · [Signal reference](#where-to-look-for-local-evidence) · [Reading limits](#reading-limits-while-it-parses)
 
 **Stage 0 · offline · AI UNBOUND · release HOLD.** This review reads one
 saved file. It does not run ARTEX, contact a target, query the local event
@@ -136,6 +136,57 @@ export is **unknown**. No ARTEX code is included in the MEGALODON playbook.
 - **Keep both views private.** The default report can contain names and IDs.
   The static page omits them, uses no scripts or external resources and still
   reveals classifications. Do not post either report in a public issue.
+
+## Proof files and replay results
+
+Since version 0.7.3, ARTEX can save the exact requests that showed a flaw, and
+can send them again later. Give either file to the same command:
+
+```bash
+python -m megalodon.evaluation artex-triage poc.json
+python -m megalodon.evaluation artex-triage finding.zip --view html > proof.html
+```
+
+**Store a proof file like a password.** It is a working attack on the system it
+names. Do not email it, put it in a chat or add it to a code repository, and
+delete copies you do not need.
+
+| File | What you see |
+| --- | --- |
+| The proof, as `poc.json` or the JSON that ARTEX downloads | Which finding, whether the proof is complete, how many requests it has, and how many could change data |
+| The ZIP of one finding, or a findings ZIP with a proof for each | The same for each proof inside |
+| A saved replay result, from ARTEX or from `repro.py --json` | Which finding, when it was tested, and what the result means |
+
+| ARTEX wrote | What it means |
+| --- | --- |
+| `reproduced` | Still open when it was tested |
+| `not_reproduced` | These exact requests no longer work. The flaw may still be there another way |
+| `inconclusive` | Not tested. This is not a pass |
+| No requests, or `narrative_only` | No replayable proof |
+
+- **Nothing is run or sent.** The reader never runs the scripts, sends a request
+  or unpacks the ZIP to disk. It opens only `poc.json`, in memory, up to 8 MiB
+  each, 200 proofs and 32 MiB for one ZIP. A ZIP that is larger, damaged, locked
+  with a password or holds another ZIP is refused.
+- **What is left out.** Request paths, headers, values, bodies and the scripts
+  are never shown. From an address you see only the scheme, host and port. Long
+  codes, queries and named secrets are cut from the title, but a title can still
+  say something private, so keep the report private too.
+- **"Could change data"** counts the requests the file marks that way and any
+  method other than GET, HEAD or OPTIONS. A GET can still change data on a badly
+  built site.
+- **A result names no address.** ARTEX does not write in a result which address
+  was tested, and its script can be pointed at a test copy. A result from a test
+  copy says nothing about the real site.
+- **It is not MEGALODON's proof of a fix.** ARTEX recorded the result and
+  MEGALODON tested nothing. `megalodon vulns` keeps its own record of fixes, and
+  the two stay separate.
+- **No AI model reads it.** `--view prompt`, `--view model-context` and
+  `artex-check-answer` refuse these files with `PROOF_NOT_FOR_A_MODEL`.
+
+The layout comes from ARTEX 0.7.3's published source (`13afe834`). It is tested
+with made-up files, not with one from a real run. Another version of the layout
+is refused with `PROOF_VERSION_UNKNOWN`.
 
 ## How it works
 

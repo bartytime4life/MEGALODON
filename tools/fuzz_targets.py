@@ -25,9 +25,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from megalodon import apk_review, auth_review, crypto_inventory, domain_signals, epss, firmware_keys, incident_atlas  # noqa: E402
-from megalodon import journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
+from megalodon import artex_findings, artex_proof, journal_integrity, login_watch, measured_boot, public_suffix, validation  # noqa: E402
 from megalodon import cve_records, trap_look, trust_store, warninglists, web_crash_review, web_exposure  # noqa: E402
-from megalodon import block_codecs, rsa_weakness, trap_trail, web_attack, web_review  # noqa: E402
+from megalodon import block_codecs, rsa_weakness, trap_log, trap_trail, web_attack, web_review  # noqa: E402
 from megalodon import dex_strings, extension_watch, mail_review, misp_feed, misp_share_guard, squashfs_reader, threat_feeds, ubuntu_notices  # noqa: E402
 
 from parser_fuzz import Target  # noqa: E402
@@ -530,6 +530,21 @@ def _trap_token(data):
     trap_trail.classify_token(data.decode('utf-8', 'replace'), FUZZ_TOKEN, 'secret')
 
 
+def _trap_log_seeds():
+    record = trap_trail.format_record(datetime(2026, 12, 19, 12, tzinfo=timezone.utc), '203.0.113.5', FUZZ_TRAIL.id,
+                                      'forged')
+    entry = {'timestamp': '2026-12-19T12:00:00.123Z', 'level': 'INFO', 'source': 'STDOUT', 'message': record}
+    return [json.dumps({'totalItems': 2, 'totalPages': 2, 'items': [entry, {**entry, 'message': 'x'}]}).encode(),
+            f'2026-12-19T12:00:00Z INFO {record}\n[2026-12-19 12:00:01] [STDERR] x\n| 2026-12-19 12:00:02 | LOG | '
+            f'{record} |\n{record}\n'.encode()]
+
+
+def _trap_log(data):
+    report = trap_log.review([('fuzz', data)], [FUZZ_TRAIL], reference=datetime(2026, 12, 19, tzinfo=timezone.utc))
+    if not {finding['rule_id'] for finding in report['findings']} <= {'TRAP_TRAIL_FOLLOWED'}:
+        raise AssertionError('another finding')
+
+
 def _access(data):
     reviewer = web_review.WebReviewer(lure_pages=['/lure-page'],
                                       scan=web_review.ScanSettings(distinct_paths=5, distinct_params=5, distinct_ids=5,
@@ -633,6 +648,31 @@ def _mail_file(data):
     mail_review.check(_scratch('fuzz.eml', data), protected=('paypal.com',), trusted_authserv=('mx.google.com',))
 
 
+def _artex_seeds():
+    import json
+    step = {'index': 1, 'role': 'proof', 'method': 'POST', 'path': '/a', 'mutating': True}
+    bundle = {'schema': artex_proof.BUNDLE_SCHEMA, 'finding_id': 7, 'title': 'Made up', 'vuln_class': 'sqli',
+              'severity': 'high', 'completeness': 'executable', 'generated_at': '2027-01-01T10:00:00Z',
+              'target_origin': 'https://shop.example', 'steps': [step]}
+    proof = json.dumps({'bundle': bundle, 'repro_py': 'x', 'repro_sh': 'x'}).encode()
+    result = json.dumps({'finding_id': 7, 'verdict': 'not_reproduced', 'verified_at': '2027-01-01T10:00:00+01:00',
+                         'steps': [{'method': 'GET', 'passed': False, 'error': 'x'}]}).encode()
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('finding.md', 'x')
+        archive.writestr('poc.json', json.dumps(bundle))
+    return [proof, result, packed.getvalue(), b'{}', b'[]', b'PK']
+
+
+def _artex_file(data):
+    """Everything `megalodon-evaluate artex-triage` does with a file once it is in memory."""
+    report = artex_proof.review(data)
+    if report is None:
+        artex_findings.evidence_html(artex_findings.triage(data))
+    else:
+        artex_proof.html(report)
+
+
 def _extension_seeds():
     import json
     broad = json.dumps({'name': 'X', 'version': '1.0', 'permissions': ['cookies'],
@@ -675,6 +715,8 @@ TARGETS = {t.name: t for t in (
     Target('auth-log', _auth, (), _auth_seeds),
     Target('web-access-log', _access, (), _access_seeds, 'What `megalodon web-review` reads.'),
     Target('trap-token', _trap_token, (), _trap_token_seeds, 'A token sent back to a trap trail.'),
+    Target('trap-log', _trap_log, (validation.ValidationError,), _trap_log_seeds,
+           'A saved application log, as `megalodon trap read` reads it.'),
     Target('journal-header', journal_integrity.header, (), _journal_seeds),
     Target('epss-scores', epss.parse, (epss.EpssError,), _epss_seeds, 'A downloaded or imported daily scores file.'),
     Target('ubuntu-notice', _notice, (ubuntu_notices.NoticeError,), _notice_seeds,
@@ -703,6 +745,8 @@ TARGETS = {t.name: t for t in (
            'A MISP event file `megalodon misp share-check` reads before sharing.'),
     Target('mail-file', _mail_file, (mail_review.MailError,), _mail_seeds,
            'The whole `megalodon mail check` on one saved .eml file.'),
+    Target('artex-file', _artex_file, (artex_findings.ArtexInputError,), _artex_seeds,
+           'What `megalodon-evaluate artex-triage` reads: an export, a proof file, its ZIP or a replay result.'),
     Target('extension-manifest', _extension_manifest, (), _extension_seeds,
            'A browser extension manifest.json that `megalodon extensions` reads; snapshot never raises.'),
 )}

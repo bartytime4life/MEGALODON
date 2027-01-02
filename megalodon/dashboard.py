@@ -1557,11 +1557,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
             payload = json.dumps(value, separators=(',', ':'), allow_nan=False).encode()
             if len(payload) > 262144:
                 raise ValueError('Findings response exceeds its bound')
-            self._send(200, 'application/json; charset=utf-8', payload)
         except (ValueError, OSError, sqlite3.Error, KeyError, TypeError):
-            self._send_json({'error': 'Retained findings scope changed or is unavailable. Restart the time range.'}, status=422)
+            payload = None
         finally:
             self.findings_read_lock.release()
+        # Answer after the release, so a client that asks again as soon as it
+        # reads this response never finds its own earlier read still running.
+        if payload is None:
+            self._send_json({'error': 'Retained findings scope changed or is unavailable. Restart the time range.'}, status=422)
+        else:
+            self._send(200, 'application/json; charset=utf-8', payload)
 
     def _findings_action(self) -> None:
         from .findings_review import validate_action, FindingsBusy, FindingsReviewBlocked

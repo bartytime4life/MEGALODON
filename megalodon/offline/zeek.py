@@ -270,9 +270,11 @@ def replay(root: str, relative: str | list[str], *, format: str, producer_versio
             raise OfflineError('DUPLICATE_INPUT_FLOWS')
         records.sort(key=lambda record: record.observed_at)
     if len(files) > 1 or compressed:
-        first = min(((_written_us(r) - (r.duration_us or 0)) for r in records), default=0)
+        # From the first flow of any protocol: a gap can lie before the first one that is kept.
+        first = min((_written_us(r) - ((r.flow if type(r) is LeftOut else r).duration_us or 0)
+                     for rows in files for r in rows), default=0)
         about = {'count': len(files), 'compressed': compressed, 'unpacked_bytes': budget.total,
-                 'gaps': [{'after_offset_us': max(0, after - first), 'before_offset_us': max(0, before - first)}
+                 'gaps': [{'after_offset_us': after - first, 'before_offset_us': before - first}
                           for after, before in _gaps(files)]}
     return Batch(ADAPTERS[format], 'flow', tuple(records), scanned, scanned - len(records), size,
                  tool_version, 'operator_declared_unverified', about)

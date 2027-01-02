@@ -82,6 +82,29 @@ so it cannot start a block, add to an [automated campaign](automated-campaigns.m
 could. You are told once: a later step in the same hour is in `web-review`'s report and sends no second alert.
 A policy written before this release needs the setting and the playbook; `megalodon respond missing` lists the playbook.
 
+## Read GoDaddy's log
+
+GoDaddy's Node.js Hosting keeps no list of visits. Its log holds only what your site's own program prints, so the site
+has to print [records](#the-record). Save the log, then let MEGALODON read the file:
+
+```bash
+megalodon trap read saved-log.json --trail ~/.config/megalodon/trap-example.json
+```
+
+It reads GoDaddy's [documented JSON](https://developer.godaddy.com/docs/references/rest/nodejs-hosting/logs), and plain
+lines that have a time in front. MEGALODON does not sign in to GoDaddy. Only the trap records are used. The rest is
+counted, and its text is never kept or repeated. The command ends with 1 when there is a HIGH finding, and with 2 when a
+file could not be read as such a log.
+
+* **Save it at least once a week.** One request goes back seven days at most, and one day if you name no start. GoDaddy
+  does not say how long it keeps a log.
+* **Save the live site's log.** GoDaddy gives the preview's unless you ask for `PUBLISH`, and the file does not say
+  which one it is.
+* **Give every page, and last week's file too.** What stands in two of them counts once. `gaps` names pages you did not
+  give, days with no entry, and records that came through damaged.
+
+The JSON is read as GoDaddy documents it. No real log has been tried yet, and how its log page shows a line is a guess.
+
 ## At home
 
 For your own network, a bait note can name a [decoy address](host-tripwires.md#a-note-that-names-a-decoy-address)
@@ -106,5 +129,5 @@ MEGALODON-TRAP {"v":"megalodon-trap-v1","at":"2026-01-31T12:00:00Z","ip":"203.0.
 `tests/test_trap_trail.py` walks the whole trail once on a small server on the test computer's own loopback address:
 hidden link, first page, second address, token guessed and forged. It also checks what must stay silent: a search
 engine that reads `robots.txt`, a visitor or a browser that opens the first page, an address close to the real one, and
-the token returned unchanged. All of it is made up. No real site has carried a trail yet, so how often one is followed,
+the token returned unchanged. All of it is made up. `tests/test_trap_log.py` does the same for saved logs. No real site has carried a trail yet, so how often one is followed,
 and by whom, is not known.

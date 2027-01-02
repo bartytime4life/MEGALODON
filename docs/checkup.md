@@ -6,7 +6,7 @@
 megalodon checkup --with-administrator
 ```
 
-Linux only. It usually takes under a minute, and longer on a computer with many programs. It is newer than the version that the setup commands install.
+Linux only. It usually takes under a minute, and longer on a computer with many programs. If you installed before January 2, [update](updating.md) first.
 
 ## What you get
 

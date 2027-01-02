@@ -120,6 +120,16 @@ def test_a_file_that_spans_the_others_covers_their_gap(run):
     assert gap["before_offset_us"] < 5 * 3600 * 1_000_000
 
 
+@BOTH
+def test_a_gap_before_the_first_flow_that_is_kept_keeps_its_length(run, tmp_path, form):
+    other = [f for f in days.spread(200, 0, 600) if f["proto"] == "unknown_transport"]
+    files = {"a.log": WRITE[form](other), "b.log": WRITE[form](list(days.spread(40, 2 * 3600, 2 * 3600 + 600)))}
+    gap, = run(files, form)[2]["input_files"]["gaps"]
+    assert 110 * 60 <= (gap["before_offset_us"] - gap["after_offset_us"]) / 1e6 <= 2 * 3600
+    said, = [text for text in load_offline_projection(tmp_path / "run")["limitations"] if "between the files" in text]
+    assert int(said.split("lasted ")[1].split()[0]) >= 110
+
+
 # What must still be refused, whole.
 
 @BOTH

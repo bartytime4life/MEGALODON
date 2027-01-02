@@ -10,7 +10,7 @@ On September 6, MEGALODON could record a network observation and show it on a lo
 
 ## After the last chart point
 
-The [first commit](https://github.com/bartytime4life/MEGALODON/commit/c56bd46f347bed995251dc17ce078c0a72abd52c) contained one README. The chart ends at #1781. This separate reading list follows merge order through [commit 1,383](https://github.com/bartytime4life/MEGALODON/commit/f7b85ae889d6c0725bc27a8a610f01c4a62eb778) on December 27. The [December 22 setup revision](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716) predates these changes. The [current one](https://github.com/bartytime4life/MEGALODON/commit/8db225b0b0e02e1935dfcbc79a454680c82e4b28) includes them.
+The [first commit](https://github.com/bartytime4life/MEGALODON/commit/c56bd46f347bed995251dc17ce078c0a72abd52c) contained one README. The chart ends at #1781. This separate reading list follows merge order through [commit 1,383](https://github.com/bartytime4life/MEGALODON/commit/f7b85ae889d6c0725bc27a8a610f01c4a62eb778) on December 27. The [December 22 setup revision](https://github.com/bartytime4life/MEGALODON/commit/0a23b800bffc484f646acb30cefed652ba1e1716) predates these changes. The [current one](https://github.com/bartytime4life/MEGALODON/commit/1893b45e8fd0aaeadbbe2653376cd6bbd74c514f) includes them.
 
 | Commit on main | What changed | What to check |
 | --- | --- | --- |

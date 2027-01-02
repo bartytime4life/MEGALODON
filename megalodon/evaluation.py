@@ -158,7 +158,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     artex = groups.add_parser(
         "artex-triage", allow_abbrev=False,
-        help="Map an ARTEX findings export (JSON or CSV) to cited defensive actions; offline, UNBOUND.",
+        help=("Map an ARTEX findings export (JSON or CSV) to cited defensive actions, or say what a proof file or "
+              "a saved replay result holds; offline, UNBOUND. Runs no script and sends no request."),
     )
     artex.add_argument("export")
     artex.add_argument("--view", choices=("report", "model-context", "prompt", "html"),
@@ -230,6 +231,17 @@ def main(argv: list[str] | None = None) -> int:
                 if argv is None and os.environ.get("MEGALODON_READ_CONFINEMENT", "1") != "0":
                     from .read_confinement import restrict
                     confinement = restrict()
+                from . import artex_proof
+                if (proof := artex_proof.review(export)) is not None:
+                    if args.group == "artex-check-answer" or args.view in {"model-context", "prompt"}:
+                        raise artex.ArtexInputError("PROOF_NOT_FOR_A_MODEL")
+                    if args.view == "html":
+                        print(artex_proof.html(proof, confinement))
+                        return 0
+                    if confinement is not None:
+                        proof = {**proof, "process_confinement": confinement}
+                    print(json.dumps(proof, sort_keys=True))
+                    return 0
                 report = artex.triage(export)
                 if args.group == "artex-check-answer":
                     if len(answer) > artex.MAX_ANSWER_BYTES:

@@ -18,7 +18,7 @@ import re
 import stat
 import time
 
-from . import exposed_secrets as sc
+from . import credential_watch, exposed_secrets as sc
 
 SCHEMA = 'megalodon-secret-reach-v1'
 MAX_LISTED = 2000
@@ -27,6 +27,9 @@ UNIT_FOLDERS = ('/etc/systemd/system', '/run/systemd/system', '/usr/local/lib/sy
 UNIT_NAME = re.compile(r'[A-Za-z0-9:_.@\\-]{1,200}')
 # In the order to replace them: what opens the most other doors first.
 GROUPS = (
+    ('passwords', 'Password stores',
+     'Change the master password, or the passphrase of the key for `pass`. A copy that was taken still opens with the old '
+     'one, so replace the passwords in it too, mail and bank first.'),
     ('cloud', 'Cloud and code-hosting keys',
      'Make a new key, switch to it, then delete the old one. Turning a key off may not end sessions and temporary '
      'access already made with it: revoke those too. Then read the provider\'s own log for what the key did.'),
@@ -66,6 +69,13 @@ SETTING_GROUPS = (
     ('database', re.compile(r'(?:^|[_.-])db(?:$|[_.-])|database|mysql|maria|postgres|(?:^|_)pg|redis|mongo|sql', re.I)),
     ('sign_in', re.compile(r'jwt|sign|session|secret_?key|app_?key|salt|oauth|sso|saml|ldap|auth', re.I)),
 )
+# What the credential watch knows beside that: (its kind, group, what). Such a file is named and never opened.
+WATCHED = (('ai', 'ai', 'login of an AI tool'), ('passwords', 'passwords', 'password store'),
+           ('cloud', 'cloud', 'credential file'), ('slack', 'other', 'Slack sign-in'),
+           ('signal', 'other', 'Signal messages and their key'))
+MORE = (('.config/solana/id.json', 'other', 'wallet key: move what it holds to a new wallet'),
+        ('/run/NetworkManager/system-connections/*', 'sign_in', 'saved Wi-Fi password'),
+        ('/etc/netplan/90-NM-*.yaml', 'sign_in', 'saved Wi-Fi password'))
 CANNOT_SEE = (
     'keys in a running program\'s memory or environment, including ones it fetched from elsewhere',
     'secrets in a format this does not know, in binary files, or past the first MiB of a file',
@@ -270,6 +280,14 @@ def _why(reach, shown, info, uid, groups, accounts):
     return f'the account is in the group {accounts.name(info.st_gid)}'
 
 
+def _watched():
+    kinds = credential_watch.CATEGORIES
+    for kind, group, what in WATCHED:
+        yield [*kinds[kind].get('home', ()), *kinds[kind].get('absolute', ())], group, what
+    for place, group, what in MORE:
+        yield [place], group, what
+
+
 def _setting_group(name):
     return next((group for group, pattern in SETTING_GROUPS if pattern.search(name)), 'other')
 
@@ -333,7 +351,7 @@ def reach(*, account=None, service=None, incident=None, root='/', search=sc.SEAR
     if os.geteuid() != 0:
         gaps.append('run it with sudo: as an ordinary account it cannot look into files that are closed to you')
 
-    def look(shown, credential=False, why=None):
+    def look(shown, credential=False, why=None, known=None):
         nonlocal unread
         if shown in done:
             return
@@ -352,6 +370,10 @@ def reach(*, account=None, service=None, incident=None, root='/', search=sc.SEAR
                 readers[name] = because
         if not readers:
             return
+        listed = [dict(account=n, because=b) for n, b in sorted(readers.items())]
+        if known:
+            rows.append(dict(group=known[0], what=known[1], file=shown, line=None, readable_by=listed))
+            return True
         if not os.access(path, os.R_OK):
             unread += 1
             if not credential:
@@ -362,13 +384,21 @@ def reach(*, account=None, service=None, incident=None, root='/', search=sc.SEAR
         if text is None and not credential:
             return
         for group, what, line in _in_file(shown, text, credential):
-            rows.append(dict(group=group, what=what, file=shown, line=line,
-                             readable_by=[dict(account=n, because=b) for n, b in sorted(readers.items())]))
+            rows.append(dict(group=group, what=what, file=shown, line=line, readable_by=listed))
 
     for path in given:
         look(os.path.normpath(path), True, 'systemd reads it for the service when it starts')
     for path in sc._credential_files(real, homes):
         look(sc._shown_path(path, real), True)
+    for places, group, what in _watched():
+        # A store of many files is named once in each folder. Other files side by side are each something to replace.
+        one = set()
+        for path in sc._credential_files(real, homes, [p for p in places if p[0] != '/'], [p for p in places if p[0] == '/']):
+            many = '/.password-store/' in path or '/leveldb/' in path
+            if many and os.path.dirname(path) in one:
+                done.add(sc._shown_path(path, real))
+            elif look(sc._shown_path(path, real), known=(group, what)):
+                one.add(os.path.dirname(path))
     starts = dict.fromkeys([*sc._web_roots(real), *folders, *sorted(homes), *search])
     for start in sorted(starts, key=lambda s: s == '/home' or s.startswith('/home/')):
         top = os.path.join(real, start.lstrip('/'))

@@ -79,7 +79,7 @@ A match is a reason to investigate. No branch here applies a firewall rule. [Rev
 
 [What ships with MEGALODON?](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md) · [Compare the two wheel fixtures](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#a-comparison-you-can-reproduce) · [Review proposed milestones](https://github.com/bartytime4life/MEGALODON/blob/main/docs/open-source-review.md#milestone-plan)
 
-The setup commands in the README install `8db225b0` (**0.2.0**) from December 31. An older copy can lack controls these pages mention, so check your version first.
+The setup commands in the README install `1893b45e` (**0.2.0**) from January 2. An older copy can lack controls these pages mention, so check your version first.
 
 ![MEGALODON local defense field guide. Follow a finding back to its source.](https://raw.githubusercontent.com/bartytime4life/MEGALODON/874e9bcef6e25c2b66dd48f7910e379b44516657/assets/docs/field-guide-cover.png)
 

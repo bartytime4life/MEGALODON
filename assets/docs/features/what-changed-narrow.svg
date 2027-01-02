@@ -1,180 +1,241 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1626" width="600" height="1626" role="img" aria-labelledby="f-what-changed-n-t f-what-changed-n-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="f-what-changed-n-t">102 changes in 10 days</title><desc id="f-what-changed-n-d">From the changelog, December 22 to December 31, 2026: 102 merged changes, told as 115 entries. December 31: 2 merged; 1 changed, 2 fixed. December 30: 2 merged; 2 changed, 1 fixed. December 29: 17 merged; 7 added, 5 changed, 8 fixed, 7 docs and tests. December 28: 9 merged; 7 added, 1 changed, 3 fixed, 2 docs and tests. December 27: 14 merged; 11 added, 1 changed, 1 fixed, 3 docs and tests. December 26: 20 merged; 8 added, 2 changed, 4 fixed, 2 docs and tests. December 25: 10 merged; 5 added, 2 changed, 1 fixed, 1 security, 1 docs and tests. December 24: 2 merged; 1 added, 1 docs and tests. December 23: 19 merged; 9 added, 3 changed, 3 fixed, 3 docs and tests. December 22: 7 merged; 2 added, 1 changed, 1 security, 3 docs and tests.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="600" height="1626" rx="26" fill="url(#bg)"/><circle cx="540" cy="0" r="252" fill="url(#glow)" clip-path="inset(0)"/><rect width="600" height="1626" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="598" height="1624" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
-<text x="28" y="58" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">102 changes in 10 days</text>
-<text x="28" y="97.76" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">December 22 to December 31, 2026. One square is</text>
-<text x="28" y="126.32" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">one changelog entry. An entry can cover several</text>
-<text x="28" y="154.88" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">merged changes.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1962" width="600" height="1962" role="img" aria-labelledby="f-what-changed-n-t f-what-changed-n-d" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif"><title id="f-what-changed-n-t">131 changes in 12 days</title><desc id="f-what-changed-n-d">From the changelog, December 22, 2026 to January 2, 2027: 131 merged changes, told as 164 entries. January 2, 2027: 9 merged; 11 added, 1 changed, 4 fixed, 2 docs and tests. January 1, 2027: 14 merged; 11 added, 5 changed, 8 fixed, 2 docs and tests. December 31, 2026: 8 merged; 1 added, 4 changed, 3 fixed. December 30, 2026: 2 merged; 2 changed, 1 fixed. December 29, 2026: 17 merged; 7 added, 5 changed, 8 fixed, 7 docs and tests. December 28, 2026: 9 merged; 7 added, 1 changed, 3 fixed, 2 docs and tests. December 27, 2026: 14 merged; 11 added, 1 changed, 1 fixed, 3 docs and tests. December 26, 2026: 20 merged; 8 added, 2 changed, 4 fixed, 2 docs and tests. December 25, 2026: 10 merged; 5 added, 2 changed, 1 fixed, 1 security, 1 docs and tests. December 24, 2026: 2 merged; 1 added, 1 docs and tests. December 23, 2026: 19 merged; 9 added, 3 changed, 3 fixed, 3 docs and tests. December 22, 2026: 7 merged; 2 added, 1 changed, 1 security, 3 docs and tests.</desc><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a2a38"/><stop offset=".5" stop-color="#071922"/><stop offset="1" stop-color="#041420"/></linearGradient><radialGradient id="glow"><stop offset="0" stop-color="#79efdc" stop-opacity=".16"/><stop offset="1" stop-color="#79efdc" stop-opacity="0"/></radialGradient><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#9fd8dd" opacity=".10"/></pattern></defs><rect width="600" height="1962" rx="26" fill="url(#bg)"/><circle cx="540" cy="0" r="252" fill="url(#glow)" clip-path="inset(0)"/><rect width="600" height="1962" rx="26" fill="url(#dots)"/><rect x="1" y="1" width="598" height="1960" rx="25" fill="none" stroke="#1d4a5a" stroke-width="2"/>
+<text x="28" y="58" font-size="32" fill="#f0faf9" font-weight="750" text-anchor="start">131 changes in 12 days</text>
+<text x="28" y="97.76" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">December 22, 2026 to January 2, 2027. One square</text>
+<text x="28" y="126.32" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">is one changelog entry. An entry can cover</text>
+<text x="28" y="154.88" font-size="21" fill="#b5cdda" font-weight="400" text-anchor="start">several merged changes.</text>
 <rect x="28" y="191.44" width="18" height="18" rx="5" fill="#1fae97"/>
-<text x="54" y="206.44" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Added 50</text>
+<text x="54" y="206.44" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Added 73</text>
 <rect x="167.2" y="191.44" width="18" height="18" rx="5" fill="#3f8fe0"/>
-<text x="193.2" y="206.44" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Changed 18</text>
+<text x="193.2" y="206.44" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Changed 27</text>
 <rect x="329.2" y="191.44" width="18" height="18" rx="5" fill="#c98500"/>
-<text x="355.2" y="206.44" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Fixed 23</text>
+<text x="355.2" y="206.44" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Fixed 36</text>
 <rect x="28" y="225.44" width="18" height="18" rx="5" fill="#e0654f"/>
 <text x="54" y="240.44" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Security 2</text>
 <rect x="190" y="225.44" width="18" height="18" rx="5" fill="#8f7bea"/>
-<text x="216" y="240.44" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Docs and tests 22</text>
+<text x="216" y="240.44" font-size="20" fill="#f0faf9" font-weight="600" text-anchor="start">Docs and tests 26</text>
 <path d="M28 265.44H572" stroke="#1d4a5a" stroke-width="1"/>
-<text x="28" y="293.44" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 31</text>
-<text x="572" y="293.44" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">2 merged</text>
-<rect x="28" y="307.44" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="55" y="307.44" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="76" y="307.44" width="17" height="17" rx="4.5" fill="#c98500"/>
-<text x="28" y="351.44" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Nothing new to use, only improvements.</text>
-<path d="M28 371.28H572" stroke="#1d4a5a" stroke-width="1"/>
-<text x="28" y="399.28" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 30</text>
-<text x="572" y="399.28" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">2 merged</text>
-<rect x="28" y="413.28" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="49" y="413.28" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="76" y="413.28" width="17" height="17" rx="4.5" fill="#c98500"/>
-<text x="28" y="457.28" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Nothing new to use, only improvements.</text>
-<path d="M28 477.12H572" stroke="#1d4a5a" stroke-width="1"/>
-<text x="28" y="505.12" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 29</text>
-<text x="572" y="505.12" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">17 merged</text>
-<rect x="28" y="519.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="49" y="519.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="70" y="519.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="91" y="519.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="112" y="519.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="133" y="519.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="154" y="519.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="181" y="519.12" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="202" y="519.12" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="223" y="519.12" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="244" y="519.12" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="265" y="519.12" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="292" y="519.12" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="313" y="519.12" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="334" y="519.12" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="355" y="519.12" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="376" y="519.12" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="397" y="519.12" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="418" y="519.12" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="439" y="519.12" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="466" y="519.12" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="487" y="519.12" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="508" y="519.12" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="529" y="519.12" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="550" y="519.12" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="28" y="540.12" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="49" y="540.12" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<text x="28" y="584.12" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Send findings to a security log tool; list what is</text>
-<text x="28" y="609.96" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">installed</text>
-<path d="M28 629.8H572" stroke="#1d4a5a" stroke-width="1"/>
-<text x="28" y="657.8" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 28</text>
-<text x="572" y="657.8" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">9 merged</text>
-<rect x="28" y="671.8" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="49" y="671.8" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="70" y="671.8" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="91" y="671.8" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="112" y="671.8" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="133" y="671.8" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="154" y="671.8" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="181" y="671.8" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="208" y="671.8" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="229" y="671.8" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="250" y="671.8" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="277" y="671.8" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="298" y="671.8" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<text x="28" y="715.8" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Get files back from a backup; see which open service</text>
-<text x="28" y="741.64" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">to close first</text>
-<path d="M28 761.48H572" stroke="#1d4a5a" stroke-width="1"/>
-<text x="28" y="789.48" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 27</text>
-<text x="572" y="789.48" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">14 merged</text>
-<rect x="28" y="803.48" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="49" y="803.48" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="70" y="803.48" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="91" y="803.48" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="112" y="803.48" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="133" y="803.48" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="154" y="803.48" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="175" y="803.48" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="196" y="803.48" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="217" y="803.48" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="238" y="803.48" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="265" y="803.48" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="292" y="803.48" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="319" y="803.48" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="340" y="803.48" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="361" y="803.48" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<text x="28" y="847.48" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Catch attacks shared between many computers; catch</text>
-<text x="28" y="873.32" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">web floods, shared scans, bulk downloads and uploaded</text>
-<text x="28" y="899.16" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">scripts</text>
-<path d="M28 919H572" stroke="#1d4a5a" stroke-width="1"/>
-<text x="28" y="947" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 26</text>
-<text x="572" y="947" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">20 merged</text>
-<rect x="28" y="961" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="49" y="961" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="70" y="961" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="91" y="961" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="112" y="961" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="133" y="961" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="154" y="961" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="175" y="961" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="202" y="961" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="223" y="961" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="250" y="961" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="271" y="961" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="292" y="961" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="313" y="961" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="340" y="961" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="361" y="961" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<text x="28" y="1005" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Spot attack code in web addresses; spot visitors who</text>
-<text x="28" y="1030.84" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">are refused again and again, and guessed web</text>
-<text x="28" y="1056.68" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">passwords</text>
-<path d="M28 1076.52H572" stroke="#1d4a5a" stroke-width="1"/>
-<text x="28" y="1104.52" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 25</text>
-<text x="572" y="1104.52" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">10 merged</text>
-<rect x="28" y="1118.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="49" y="1118.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="70" y="1118.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="91" y="1118.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="112" y="1118.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="139" y="1118.52" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="160" y="1118.52" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="187" y="1118.52" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="214" y="1118.52" width="17" height="17" rx="4.5" fill="#e0654f"/>
-<rect x="241" y="1118.52" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<text x="28" y="1162.52" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Look something up everywhere at once; get plain</text>
-<text x="28" y="1188.36" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">advice about a finding</text>
-<path d="M28 1208.2H572" stroke="#1d4a5a" stroke-width="1"/>
-<text x="28" y="1236.2" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 24</text>
-<text x="572" y="1236.2" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">2 merged</text>
-<rect x="28" y="1250.2" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="55" y="1250.2" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<text x="28" y="1294.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">An incident now says when the attacked service has a</text>
-<text x="28" y="1320.04" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">security fix waiting</text>
-<path d="M28 1339.88H572" stroke="#1d4a5a" stroke-width="1"/>
-<text x="28" y="1367.88" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 23</text>
-<text x="572" y="1367.88" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">19 merged</text>
-<rect x="28" y="1381.88" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="49" y="1381.88" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="70" y="1381.88" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="91" y="1381.88" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="112" y="1381.88" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="133" y="1381.88" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="154" y="1381.88" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="175" y="1381.88" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="196" y="1381.88" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="223" y="1381.88" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="244" y="1381.88" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="265" y="1381.88" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="292" y="1381.88" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="313" y="1381.88" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="334" y="1381.88" width="17" height="17" rx="4.5" fill="#c98500"/>
-<rect x="361" y="1381.88" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="382" y="1381.88" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="403" y="1381.88" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<text x="28" y="1425.88" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Scan folders for malware every day; approve or refuse</text>
-<text x="28" y="1451.72" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">a guardian request in the HUD</text>
-<path d="M28 1471.56H572" stroke="#1d4a5a" stroke-width="1"/>
-<text x="28" y="1499.56" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 22</text>
-<text x="572" y="1499.56" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">7 merged</text>
-<rect x="28" y="1513.56" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="49" y="1513.56" width="17" height="17" rx="4.5" fill="#1fae97"/>
-<rect x="76" y="1513.56" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
-<rect x="103" y="1513.56" width="17" height="17" rx="4.5" fill="#e0654f"/>
-<rect x="130" y="1513.56" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="151" y="1513.56" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<rect x="172" y="1513.56" width="17" height="17" rx="4.5" fill="#8f7bea"/>
-<text x="28" y="1557.56" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Type megalodon in a Linux terminal; read and move</text>
-<text x="28" y="1583.4" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">through Windows alert details with the keyboard</text></svg>
+<text x="28" y="293.44" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">January 2</text>
+<text x="572" y="293.44" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">9 merged</text>
+<rect x="28" y="307.44" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="49" y="307.44" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="70" y="307.44" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="91" y="307.44" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="112" y="307.44" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="133" y="307.44" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="154" y="307.44" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="175" y="307.44" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="196" y="307.44" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="217" y="307.44" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="238" y="307.44" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="265" y="307.44" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="292" y="307.44" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="313" y="307.44" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="334" y="307.44" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="355" y="307.44" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="382" y="307.44" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="403" y="307.44" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<text x="28" y="351.44" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">One command checks the computer and writes one page</text>
+<text x="28" y="377.28" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">that is safe to send; calls home to ARTEX are named</text>
+<path d="M28 397.12H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="425.12" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">January 1</text>
+<text x="572" y="425.12" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">14 merged</text>
+<rect x="28" y="439.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="49" y="439.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="70" y="439.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="91" y="439.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="112" y="439.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="133" y="439.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="154" y="439.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="175" y="439.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="196" y="439.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="217" y="439.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="238" y="439.12" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="265" y="439.12" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="286" y="439.12" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="307" y="439.12" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="328" y="439.12" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="349" y="439.12" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="376" y="439.12" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="397" y="439.12" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="418" y="439.12" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="439" y="439.12" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="460" y="439.12" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="481" y="439.12" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="502" y="439.12" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="523" y="439.12" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="550" y="439.12" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="28" y="460.12" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<text x="28" y="504.12" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">The Windows app can look for what a password stealer</text>
+<text x="28" y="529.96" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">leaves behind; see whether a local AI refuses</text>
+<text x="28" y="555.8" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">ordinary defense questions</text>
+<path d="M28 575.64H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="603.64" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 31</text>
+<text x="572" y="603.64" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">8 merged</text>
+<rect x="28" y="617.64" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="55" y="617.64" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="76" y="617.64" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="97" y="617.64" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="118" y="617.64" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="145" y="617.64" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="166" y="617.64" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="187" y="617.64" width="17" height="17" rx="4.5" fill="#c98500"/>
+<text x="28" y="661.64" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">See what the dashboard costs during the Linux browser</text>
+<text x="28" y="687.48" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">test</text>
+<path d="M28 707.32H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="735.32" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 30</text>
+<text x="572" y="735.32" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">2 merged</text>
+<rect x="28" y="749.32" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="49" y="749.32" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="76" y="749.32" width="17" height="17" rx="4.5" fill="#c98500"/>
+<text x="28" y="793.32" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Nothing new to use, only improvements.</text>
+<path d="M28 813.16H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="841.16" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 29</text>
+<text x="572" y="841.16" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">17 merged</text>
+<rect x="28" y="855.16" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="49" y="855.16" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="70" y="855.16" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="91" y="855.16" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="112" y="855.16" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="133" y="855.16" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="154" y="855.16" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="181" y="855.16" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="202" y="855.16" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="223" y="855.16" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="244" y="855.16" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="265" y="855.16" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="292" y="855.16" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="313" y="855.16" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="334" y="855.16" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="355" y="855.16" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="376" y="855.16" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="397" y="855.16" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="418" y="855.16" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="439" y="855.16" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="466" y="855.16" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="487" y="855.16" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="508" y="855.16" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="529" y="855.16" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="550" y="855.16" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="28" y="876.16" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="49" y="876.16" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<text x="28" y="920.16" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Send findings to a security log tool; list what is</text>
+<text x="28" y="946" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">installed</text>
+<path d="M28 965.84H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="993.84" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 28</text>
+<text x="572" y="993.84" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">9 merged</text>
+<rect x="28" y="1007.84" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="49" y="1007.84" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="70" y="1007.84" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="91" y="1007.84" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="112" y="1007.84" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="133" y="1007.84" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="154" y="1007.84" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="181" y="1007.84" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="208" y="1007.84" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="229" y="1007.84" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="250" y="1007.84" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="277" y="1007.84" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="298" y="1007.84" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<text x="28" y="1051.84" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Get files back from a backup; see which open service</text>
+<text x="28" y="1077.68" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">to close first</text>
+<path d="M28 1097.52H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="1125.52" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 27</text>
+<text x="572" y="1125.52" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">14 merged</text>
+<rect x="28" y="1139.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="49" y="1139.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="70" y="1139.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="91" y="1139.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="112" y="1139.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="133" y="1139.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="154" y="1139.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="175" y="1139.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="196" y="1139.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="217" y="1139.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="238" y="1139.52" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="265" y="1139.52" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="292" y="1139.52" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="319" y="1139.52" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="340" y="1139.52" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="361" y="1139.52" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<text x="28" y="1183.52" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Catch attacks shared between many computers; catch</text>
+<text x="28" y="1209.36" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">web floods, shared scans, bulk downloads and uploaded</text>
+<text x="28" y="1235.2" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">scripts</text>
+<path d="M28 1255.04H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="1283.04" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 26</text>
+<text x="572" y="1283.04" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">20 merged</text>
+<rect x="28" y="1297.04" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="49" y="1297.04" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="70" y="1297.04" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="91" y="1297.04" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="112" y="1297.04" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="133" y="1297.04" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="154" y="1297.04" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="175" y="1297.04" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="202" y="1297.04" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="223" y="1297.04" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="250" y="1297.04" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="271" y="1297.04" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="292" y="1297.04" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="313" y="1297.04" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="340" y="1297.04" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="361" y="1297.04" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<text x="28" y="1341.04" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Spot attack code in web addresses; spot visitors who</text>
+<text x="28" y="1366.88" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">are refused again and again, and guessed web</text>
+<text x="28" y="1392.72" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">passwords</text>
+<path d="M28 1412.56H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="1440.56" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 25</text>
+<text x="572" y="1440.56" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">10 merged</text>
+<rect x="28" y="1454.56" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="49" y="1454.56" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="70" y="1454.56" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="91" y="1454.56" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="112" y="1454.56" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="139" y="1454.56" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="160" y="1454.56" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="187" y="1454.56" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="214" y="1454.56" width="17" height="17" rx="4.5" fill="#e0654f"/>
+<rect x="241" y="1454.56" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<text x="28" y="1498.56" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Look something up everywhere at once; get plain</text>
+<text x="28" y="1524.4" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">advice about a finding</text>
+<path d="M28 1544.24H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="1572.24" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 24</text>
+<text x="572" y="1572.24" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">2 merged</text>
+<rect x="28" y="1586.24" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="55" y="1586.24" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<text x="28" y="1630.24" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">An incident now says when the attacked service has a</text>
+<text x="28" y="1656.08" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">security fix waiting</text>
+<path d="M28 1675.92H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="1703.92" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 23</text>
+<text x="572" y="1703.92" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">19 merged</text>
+<rect x="28" y="1717.92" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="49" y="1717.92" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="70" y="1717.92" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="91" y="1717.92" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="112" y="1717.92" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="133" y="1717.92" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="154" y="1717.92" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="175" y="1717.92" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="196" y="1717.92" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="223" y="1717.92" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="244" y="1717.92" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="265" y="1717.92" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="292" y="1717.92" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="313" y="1717.92" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="334" y="1717.92" width="17" height="17" rx="4.5" fill="#c98500"/>
+<rect x="361" y="1717.92" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="382" y="1717.92" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="403" y="1717.92" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<text x="28" y="1761.92" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Scan folders for malware every day; approve or refuse</text>
+<text x="28" y="1787.76" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">a guardian request in the HUD</text>
+<path d="M28 1807.6H572" stroke="#1d4a5a" stroke-width="1"/>
+<text x="28" y="1835.6" font-size="22" fill="#f0faf9" font-weight="700" text-anchor="start">December 22</text>
+<text x="572" y="1835.6" font-size="20" fill="#b5cdda" font-weight="600" text-anchor="end">7 merged</text>
+<rect x="28" y="1849.6" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="49" y="1849.6" width="17" height="17" rx="4.5" fill="#1fae97"/>
+<rect x="76" y="1849.6" width="17" height="17" rx="4.5" fill="#3f8fe0"/>
+<rect x="103" y="1849.6" width="17" height="17" rx="4.5" fill="#e0654f"/>
+<rect x="130" y="1849.6" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="151" y="1849.6" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<rect x="172" y="1849.6" width="17" height="17" rx="4.5" fill="#8f7bea"/>
+<text x="28" y="1893.6" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">Type megalodon in a Linux terminal; read and move</text>
+<text x="28" y="1919.44" font-size="19" fill="#b5cdda" font-weight="400" text-anchor="start">through Windows alert details with the keyboard</text></svg>

@@ -69,10 +69,10 @@ KINDS = (("Added", TEAL), ("Changed", BLUE), ("Fixed", AMBER), ("Security", CORA
 
 
 def changed_days(text):
-    """[(day, merges, {kind: entries}, first thing added)] as the changelog lists them, newest first."""
+    """[(day with its year, merges, {kind: entries}, first thing added)] as the changelog lists them, newest first."""
     out, kind = [], None
     for line in text.split("## Earlier work")[0].splitlines():
-        if found := re.match(r"## (\w+ \d+), \d{4} · .* · (\d+) merges$", line):
+        if found := re.match(r"## (\w+ \d+, \d{4}) · .* · (\d+) merges$", line):
             out.append((found[1], int(found[2]), {name: 0 for name, _ in KINDS}, []))
             kind = None
         elif line.startswith("### "):
@@ -97,11 +97,11 @@ def changes(_):
     days = changed_days((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
     merges, total = sum(day[1] for day in days), sum(sum(day[2].values()) for day in days)
     title = f"{merges} changes in {len(days)} days"
-    desc = (f"From the changelog, December 22 to {days[0][0]}, 2026: {merges} merged changes, told as {total} entries. " + " ".join(
+    desc = (f"From the changelog, December 22, 2026 to {days[0][0]}: {merges} merged changes, told as {total} entries. " + " ".join(
         f"{name}: {count} merged; " + ", ".join(f"{n} {kind.lower()}" for kind, n in kinds.items() if n) + "." for name, count, kinds, _ in days))
 
     def draw(a):
-        y = a.heading(title, f"December 22 to {days[0][0]}, 2026. One square is one changelog entry. An entry can cover several merged changes.")
+        y = a.heading(title, f"December 22, 2026 to {days[0][0]}. One square is one changelog entry. An entry can cover several merged changes.")
         size, x = (20, 28) if a.narrow else (16, 48)
         left = x
         for name, color in KINDS:
@@ -115,7 +115,7 @@ def changes(_):
         y += 48
         for name, count, kinds, firsts in days:
             a.add(f'<path d="M{x} {y - 8:g}H{a.width - x}" stroke="{LINE}" stroke-width="1"/>')
-            a.text(x, y + 20, name, 22 if a.narrow else 18, INK, 700)
+            a.text(x, y + 20, name.split(",")[0], 22 if a.narrow else 18, INK, 700)
             if a.narrow:
                 a.text(a.width - x, y + 20, f"{count} merged", 20, SOFT, 600, "end")
                 px, py = x, y + 34

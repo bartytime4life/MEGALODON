@@ -14,7 +14,7 @@ The new diagrams explain decisions. The dated screenshots below show earlier syn
 
 ## The map to root, January 2
 
-This panel is newer than the setup version. It is the real page at [`b381abe6`](https://github.com/bartytime4life/MEGALODON/commit/b381abe655ea167732de3350bd4777015833586c) with made-up results, and the yellow strip says so.
+This panel needs a copy from January 2 or later. It is the real page at [`b381abe6`](https://github.com/bartytime4life/MEGALODON/commit/b381abe655ea167732de3350bd4777015833586c) with made-up results, and the yellow strip says so.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/bartytime4life/MEGALODON/37027b0cd37eb3e47b33e546ccb35c8162a95eaa/assets/docs/features/hud-ways-in-narrow.jpg">

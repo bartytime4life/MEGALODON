@@ -242,6 +242,16 @@ def build_parser() -> argparse.ArgumentParser:
     trap_new.add_argument("--manifest", type=Path, required=True,
                           help="private manifest path outside that folder, for `megalodon web-review --trail`")
     trap_new.add_argument("--replace", action="store_true", help="make a new trail in place of the one there")
+    trap_read = trap_sub.add_parser(
+        "read", help="find the trap records in a saved application log, such as GoDaddy Node.js Hosting's "
+                     "(exit 1 on HIGH)")
+    trap_read.add_argument("logs", nargs="+", metavar="LOG",
+                           help="a saved log: GoDaddy's JSON, or text with a time in front of each line; give every "
+                                "page and older logs together, what stands in two of them counts once")
+    trap_read.add_argument("--trail", type=Path, action="append", required=True, metavar="MANIFEST",
+                           help="the trail's private manifest (repeatable)")
+    trap_read.add_argument("--known", type=Path, action="append", default=[], metavar="FILE",
+                           help="a file, or a folder of files, with addresses you know, as in `web-review` (repeatable)")
 
     yara = sub.add_parser(
         "yara", help="your own YARA rules for the optional file inspector"
@@ -995,8 +1005,8 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "allow":
             command.add_argument("program", help="the program as reported, e.g. /usr/bin/rsync")
             command.add_argument("--category", default="any",
-                                 help="ssh, browser, cloud, keyring, wallet, ftp, discord, telegram, mail, system or any "
-                                      "(default any)")
+                                 help="ssh, browser, cloud, ai, passwords, keyring, wallet, ftp, discord, telegram, slack, "
+                                      "signal, mail, system or any (default any)")
             continue
         command.add_argument("--alert", action="store_true",
                              help="also send findings to the [alerts] destinations in the settings file")
@@ -2413,6 +2423,8 @@ def _trap(args: argparse.Namespace) -> int:
     from . import trap_trail
     from .validation import ValidationError
 
+    if args.trap_command == "read":
+        return _trap_read(args)
     try:
         result = trap_trail.create(args.site, args.out, args.manifest, replace=args.replace)
     except (ValidationError, OSError) as exc:
@@ -2420,6 +2432,24 @@ def _trap(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
+
+
+def _trap_read(args: argparse.Namespace) -> int:
+    from .trap_log import review
+    from .trap_trail import load_all
+    from .validation import ValidationError
+    from .web_review import KnownAddresses, read_lines
+
+    try:
+        report = review(((name, b"".join(read_lines(name))) for name in args.logs), load_all(args.trail),
+                        known=KnownAddresses(args.known) if args.known else None)
+    except (ValidationError, OSError) as exc:
+        print(f"megalodon: {exc}", file=sys.stderr)
+        return 2
+    for gap in report["gaps"]:
+        print(f"megalodon: {gap}", file=sys.stderr)
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 1 if report["severity_counts"]["HIGH"] else 0
 
 
 def _yara(args: argparse.Namespace) -> int:
