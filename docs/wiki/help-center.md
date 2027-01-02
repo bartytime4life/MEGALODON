@@ -11,6 +11,7 @@ Find your question, then follow the one link beside it.
 | New, on Linux | [Install](https://github.com/bartytime4life/MEGALODON/blob/main/README.md#linux-bash), then [the first five minutes](https://github.com/bartytime4life/MEGALODON/blob/main/docs/gui-quick-start.md) |
 | New, on Windows | [Open the Demo window](https://github.com/bartytime4life/MEGALODON/blob/main/docs/windows-field-guide.md#desktop-only-setup) |
 | New, on a Mac | [Build the Finder app](https://github.com/bartytime4life/MEGALODON/blob/main/docs/source-evaluation-setup.md#set-up-the-local-mac-app) |
+| Worried that someone broke in | [If you think someone broke in](https://github.com/bartytime4life/MEGALODON/blob/main/docs/after-a-break-in.md) |
 | Looking at an alert | [Read a finding in five steps](#read-a-finding) |
 | Reading an ARTEX report | [Why two urgent findings have different evidence](https://github.com/bartytime4life/MEGALODON/blob/main/docs/artex-findings-triage.md#review-evidence-side-by-side) |
 | Choosing this for a team | [Evaluation brief](for-evaluators.md) |

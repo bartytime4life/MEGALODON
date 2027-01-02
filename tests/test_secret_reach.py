@@ -167,7 +167,8 @@ def test_a_search_cut_short_says_so(root, monkeypatch):
 
 def test_the_command(root, monkeypatch, capsys):
     monkeypatch.setattr(sr.sc.os.path, "realpath", lambda path: str(root))
-    args = SimpleNamespace(secrets_command="reach", account="web", service=None, incident=None, path=None, format="text")
+    args = SimpleNamespace(secrets_command="reach", account="web", service=None, incident=None, path=None, format="text",
+                           ledger=None)
     assert cli._secrets(args) == 0 and "setting DB_PASSWORD" in capsys.readouterr().out
     args.account = "nobody-here"
     assert cli._secrets(args) == 2 and "no account" in capsys.readouterr().err
@@ -190,3 +191,27 @@ def test_a_variable_in_a_program_is_not_a_setting(root):
     assert [f for f in found(result) if not f[2].endswith(".env")] == [
         ("database", "setting DB_PASSWORD", "/srv/app/config.js"),
         ("database", "setting DB_PASSWORD", "/srv/app/wp-config.php"), ("other", "setting apiKey", "/srv/app/config.js")]
+
+
+@pytest.mark.parametrize("typed, calls", [
+    (str(ME or 4242), ["groups", "group", "user", "user 0"]),      # your own ledger, with sudo
+    ("4243", []),                                                  # somebody else's stays refused
+    ("", []),                                                      # no sudo
+])
+def test_with_sudo_your_own_ledger_is_read_as_you(tmp_path, monkeypatch, typed, calls):
+    """`timeline show` gives a sudo command that names your ledger, which root does not own."""
+    import pwd
+    ledger, owner, seen = tmp_path / "ledger.jsonl", ME or 4242, []
+    ledger.touch()
+    monkeypatch.setenv("SUDO_UID", typed)
+    monkeypatch.setenv("HOME", "/root")
+    monkeypatch.setattr(pwd, "getpwuid", lambda uid: SimpleNamespace(pw_gid=7, pw_dir="/home/me"))
+    monkeypatch.setattr(sr.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(sr.os, "lstat", lambda path: SimpleNamespace(st_uid=owner))
+    monkeypatch.setattr(sr.os, "setgroups", lambda groups: seen.append("groups"))
+    monkeypatch.setattr(sr.os, "setegid", lambda gid: seen.append("group"))
+    monkeypatch.setattr(sr.os, "seteuid", lambda uid: seen.append("user" if uid == owner else f"user {uid}"))
+    with pytest.raises(timeline.TimelineError), sr._as_its_owner(ledger):
+        assert seen == calls[:3] and os.environ["HOME"] == ("/home/me" if calls else "/root")
+        raise timeline.TimelineError("no such incident")
+    assert seen[:4] == calls and os.environ["HOME"] == "/root", "root again, also after an error"

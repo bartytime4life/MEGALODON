@@ -11,6 +11,7 @@ Find your question, then follow the one link beside it.
 | New, on Linux | [Install](../README.md#linux-bash), then [the first five minutes](gui-quick-start.md) |
 | New, on Windows | [Open the Demo window](windows-field-guide.md#desktop-only-setup) |
 | New, on a Mac | [Build the Finder app](source-evaluation-setup.md#set-up-the-local-mac-app) |
+| Worried that someone broke in | [If you think someone broke in](after-a-break-in.md) |
 | Looking at an alert | [Read a finding in five steps](#read-a-finding) |
 | Reading an ARTEX report | [Why two urgent findings have different evidence](artex-findings-triage.md#review-evidence-side-by-side) |
 | Choosing this for a team | [Evaluation brief](client-brief.md) |
