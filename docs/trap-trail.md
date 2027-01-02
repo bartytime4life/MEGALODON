@@ -53,6 +53,9 @@ files on the site as well. Never commit the folder to a public repository.
 Ordinary search engines read `robots.txt` and stay out. People do not see the link, and a screen reader and the Tab
 key skip it.
 
+To check that the pages do not give themselves away, record your site and run
+[`web-exposure --trail`](web-exposure.md#does-your-own-trap-look-fake---trap).
+
 ## Look for visitors
 
 ```bash
