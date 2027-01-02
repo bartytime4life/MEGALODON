@@ -6,11 +6,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
+import io
 import os
 import re
 import stat
 import sys
 import time
+import zlib
 from typing import Iterator
 
 from ..models import PacketEvent
@@ -26,6 +28,9 @@ class OfflineError(ValueError):
     """A fixed diagnostic code; never include file names or analyzer output."""
 
 
+MAX_BASELINE_BYTES = 8 * 1024 * 1024  # A day's every minute and up to 100,000 distinct ports.
+
+
 @dataclass(frozen=True)
 class Limits:
     input_bytes: int = 64 * 1024 * 1024
@@ -37,12 +42,28 @@ class Limits:
     timeout_seconds: int = 30
 
     def __post_init__(self) -> None:
-        ceilings = (64 * 1024 * 1024, 10_000, 8 * 1024 * 1024, 32 * 1024,
-                    16 * 1024, 16 * 1024 * 1024, 30)
-        for name, ceiling in zip(self.__dataclass_fields__, ceilings, strict=True):
+        for name, ceiling in zip(self.__dataclass_fields__, self.CEILINGS, strict=True):
             value = getattr(self, name)
             if type(value) is not int or not 1 <= value <= ceiling:
                 raise OfflineError('INVALID_LIMIT')
+
+
+# Not annotated inside the class, so that it does not become a field of the run record.
+Limits.CEILINGS = (64 * 1024 * 1024, 10_000, 8 * 1024 * 1024, 32 * 1024, 16 * 1024, 16 * 1024 * 1024, 30)
+
+
+@dataclass(frozen=True)
+class ZeekLimits(Limits):
+    """The ordinary Zeek import reads a whole day. Packet captures and the pinned profile reader keep `Limits`.
+
+    `input_bytes` bounds all files of a run together, and their unpacked size too."""
+    input_bytes: int = 128 * 1024 * 1024
+    records: int = 100_000
+    report_bytes: int = 48 * 1024 * 1024
+    timeout_seconds: int = 120
+
+
+ZeekLimits.CEILINGS = (128 * 1024 * 1024, 100_000, 8 * 1024 * 1024, 32 * 1024, 16 * 1024, 48 * 1024 * 1024, 120)
 
 
 def require_unprivileged_linux() -> None:
@@ -158,6 +179,12 @@ class FlowRecord:
             uint(self.duration_us, 604800 * 1_000_000 - 1)
 
 
+@dataclass(frozen=True)
+class LeftOut:
+    """A valid flow of a protocol the ordinary import does not read. UDP stands in for its name."""
+    flow: FlowRecord
+
+
 Record = PacketEvent | FlowRecord
 
 
@@ -171,6 +198,7 @@ class Batch:
     input_bytes: int
     tool_version: str
     version_basis: str
+    files: dict | None = None  # Set only when a run read several files or a compressed one.
 
 
 def _parts(value: str, *, absolute: bool) -> list[str]:
@@ -259,18 +287,52 @@ def open_input(root: str, relative: str, limits: Limits) -> Iterator[tuple[int, 
                 raise OfflineError('INPUT_IO_ERROR') from None
 
 
-def lines(fd: int, limits: Limits) -> Iterator[str]:
-    deadline = time.monotonic() + limits.timeout_seconds
-    total = 0
-    with os.fdopen(os.dup(fd), 'rb') as stream:
+class _Gunzip(io.RawIOBase):
+    """One gzip member, unpacked no faster than it is read, so a small file cannot fill memory."""
+
+    def __init__(self, stream) -> None:
+        self.stream, self.unpacker = stream, zlib.decompressobj(31)
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        try:
+            while not self.unpacker.eof:
+                packed = self.unpacker.unconsumed_tail or self.stream.read(65536)
+                data = self.unpacker.decompress(packed, len(buffer))
+                if data:
+                    buffer[:len(data)] = data
+                    return len(data)
+                if not packed and not self.unpacker.eof:
+                    raise OfflineError('INCOMPLETE_GZIP')
+        except zlib.error:
+            raise OfflineError('INVALID_GZIP') from None
+        if self.unpacker.unused_data or self.stream.read(1):
+            raise OfflineError('INVALID_GZIP')
+        return 0
+
+
+class LineBudget:
+    """One deadline and one unpacked size for every file of a run."""
+
+    def __init__(self, limits: Limits) -> None:
+        self.limits, self.total = limits, 0
+        self.deadline = time.monotonic() + limits.timeout_seconds
+
+
+def lines(fd: int, limits: Limits, budget: LineBudget | None = None, *, packed: bool = False) -> Iterator[str]:
+    budget = budget or LineBudget(limits)
+    with os.fdopen(os.dup(fd), 'rb') as raw:
+        stream = io.BufferedReader(_Gunzip(raw), 65536) if packed else raw
         while True:
-            if time.monotonic() >= deadline:
+            if time.monotonic() >= budget.deadline:
                 raise OfflineError('TIMEOUT')
             data = stream.readline(limits.line_bytes + 1)
             if not data:
                 return
-            total += len(data)
-            if total > limits.input_bytes or len(data) > limits.line_bytes:
+            budget.total += len(data)
+            if budget.total > limits.input_bytes or len(data) > limits.line_bytes:
                 raise OfflineError('INPUT_SIZE_LIMIT')
             try:
                 text = data.decode('ascii')

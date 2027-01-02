@@ -13,7 +13,7 @@ import re
 import uuid
 from typing import Iterator
 
-from .analysis import baseline, candidates, redacted_records
+from .analysis import baseline, candidates, day_findings, redacted_records
 from .common import Batch, Limits, OfflineError, _parts, open_directory
 
 REPORT_NAMES = ('records.jsonl', 'records.csv', 'baseline.json', 'candidates.jsonl')
@@ -102,7 +102,8 @@ def finish(directory: int, receipt: dict, limits: Limits, *, batch: Batch | None
     """Do not expose partial records on failed analysis; publish the manifest last."""
     content = {}
     if failure is None and batch is not None:
-        findings = candidates(batch, reference)
+        findings, left_out = (day_findings(batch, reference) if batch.kind == 'flow'
+                              else (candidates(batch, reference), {}))
         rows = redacted_records(batch)
         text = io.StringIO(newline='')
         writer = csv.DictWriter(text, fieldnames=COLUMNS, lineterminator='\n')
@@ -119,6 +120,10 @@ def finish(directory: int, receipt: dict, limits: Limits, *, batch: Batch | None
                        byte_count_basis='frame_length' if batch.kind == 'packet' else 'orig_plus_resp_ip_bytes',
                        candidate_count=len(findings), reference_baseline_used=reference is not None,
                        reports=list(REPORT_NAMES))
+        if left_out:
+            receipt['candidates_left_out'] = left_out
+        if batch.files is not None:
+            receipt['input_files'] = batch.files
         if batch.kind == 'flow':
             # A complete parse is not a qualified producer or proof that the
             # operator supplied the complete source. In particular, JSONL has
