@@ -110,8 +110,13 @@ export is **unknown**. No ARTEX code is included in the MEGALODON playbook.
 | What should I check? | Bucket, suggested action IDs, action catalog and possible corroborating signals | Priority and counts. No action list or local matches. |
 | What happened? | Run-level action and network flags, binding and playbook identity | No-action statement and read confinement state. No repair history. |
 
-- **Format matters.** The reader accepts a UTF-8 JSON array or the exact
-  11-column sample CSV header, up to 16 MiB and 5,000 rows. CSV lacks
+- **Format matters.** The reader accepts a UTF-8 JSON array or a CSV with
+  one of two exact headers, up to 16 MiB and 5,000 rows: the 11 columns of the
+  sample, or the 15 that ARTEX 0.7.3 writes since December 30, 2026 (CWE and
+  three CVSS columns at the end). A valid CWE in its own column helps choose
+  the class. The CVSS score is shown as `reported_cvss`, what the report says,
+  and changes neither severity nor order. A bad CWE or score counts as not
+  given. The vector and rating are not kept or checked. CSV lacks
   verification and proof level. Missing or unrecognized JSON verification
   displays as **Missing or unknown**. Both cases yield `not_given` in the
   report. An invalid proof level becomes null. An unknown severity becomes
